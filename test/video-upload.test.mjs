@@ -24,7 +24,7 @@ test('video endpoint requires the app header and passes bounded settings with lo
   assert.equal((await fetch(base + '/api/video/upload?duration=999', { method: 'POST', headers, body: 'video' })).status, 400);
   const response = await fetch(base + '/api/video/upload?start=1&duration=2&fit=cover', { method: 'POST', headers, body: Buffer.from('local-video-bytes') });
   assert.equal(response.status, 202); assert.equal((await response.json()).source, 'video');
-  assert.deepEqual(settings, { start: 1, duration: 2, fit: 'cover' });
+  assert.deepEqual(settings, { start: 1, duration: 2, fit: 'cover', compression: 'smaller' });
   assert.equal((await readFile(storedPath)).toString(), 'local-video-bytes');
   assert.equal(queue.uploading, false);
 });

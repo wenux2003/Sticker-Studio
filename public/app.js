@@ -108,6 +108,10 @@ function renderJob(job) {
     ? `${job.sent} of ${job.total} sent · Sticker ${job.currentIndex}/${job.total}: ${stages[job.stage] || 'Working'} (${stepElapsed}s) · Total ${elapsed}s`
     : `${job.sent} of ${job.total} sent in ${elapsed}s.${job.processed < job.total ? ` ${job.total - job.processed} not attempted.` : ''} ${job.source === 'video' && job.sent ? 'Open your own chat and tap the sticker’s speaker icon to play the sound.' : 'Open the linked account’s own chat to check them.'}`;
   if (!jobRunning && job.qualityNote) $('job-detail').textContent += ` ${job.qualityNote}`;
+  if (job.sizeStats) {
+    const size = job.sizeStats;
+    $('job-detail').textContent += ` Size: ${Math.ceil(size.totalBytes / 1024)} KB of ${size.targetBytes / 1024} KB target (${Math.ceil(size.visualBytes / 1024)} KB animation + ${Math.ceil(size.audioBytes / 1024)} KB sound).`;
+  }
   $('job-errors').replaceChildren();
   for (const error of job.errors) { const li = document.createElement('li'); li.textContent = error.message; $('job-errors').append(li); }
   if (!jobRunning) { selected.clear(); for (const check of $('sticker-grid').querySelectorAll('input')) check.checked = false; }
@@ -172,7 +176,7 @@ $('video-form').addEventListener('submit', async (event) => {
   $('video-upload-status').hidden = false; $('video-upload-status').textContent = 'Uploading your video to the local studio…';
   $('send-video').textContent = 'Preparing…';
   try {
-    const params = new URLSearchParams({ start: $('video-start').value, duration: $('video-duration').value, fit: $('video-fit').value });
+    const params = new URLSearchParams({ start: $('video-start').value, duration: $('video-duration').value, fit: $('video-fit').value, compression: $('video-compression').value });
     const response = await fetch(`/api/video/upload?${params}`, { method: 'POST', headers: { 'X-Sticker-Studio': '1', 'Content-Type': 'application/octet-stream' }, body: videoFile });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not start the sound sticker.');
