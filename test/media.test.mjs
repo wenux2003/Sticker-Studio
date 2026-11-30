@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import ffmpeg from 'ffmpeg-static';
 import WebP from 'node-webpmux';
-import { STICKER_NAME } from '../sticker-metadata.mjs';
+import { STICKER_NAME, STICKER_PUBLISHER } from '../sticker-metadata.mjs';
 
 async function verifyStickerName(output, expectedEmojis = []) {
   const image = new WebP.Image();
@@ -20,8 +20,11 @@ async function verifyStickerName(output, expectedEmojis = []) {
   const encoded = image.exif.subarray(offset, offset + size);
   assert.equal(size, image.exif.length - offset);
   const json = JSON.parse(encoded.toString('utf8'));
-  assert.equal(json['sticker-pack-name'], 'ῳɛŋųҳ ֆȶɨƈӄɛʀ ֆȶʊɖɨօ');
-  assert.equal(json['sticker-pack-publisher'], STICKER_NAME);
+  assert.equal(json['sticker-pack-name'], 'ῳɛŋųҳ');
+  assert.equal(json['sticker-pack-publisher'], 'ֆȶɨƈӄɛʀ ֆȶʊɖɨօ');
+  assert.equal(json['sticker-pack-name'], STICKER_NAME);
+  assert.equal(json['sticker-pack-publisher'], STICKER_PUBLISHER);
+  assert.notEqual(json['sticker-pack-name'], json['sticker-pack-publisher']);
   assert.equal(json['sticker-pack-id'], 'wenux-sticker-studio');
   assert.deepEqual(json.emojis, expectedEmojis);
 }

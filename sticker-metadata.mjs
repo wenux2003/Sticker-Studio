@@ -1,12 +1,13 @@
 import WebP from 'node-webpmux';
 
-export const STICKER_NAME = 'ῳɛŋųҳ ֆȶɨƈӄɛʀ ֆȶʊɖɨօ';
+export const STICKER_NAME = 'ῳɛŋųҳ';
+export const STICKER_PUBLISHER = 'ֆȶɨƈӄɛʀ ֆȶʊɖɨօ';
 
 export async function addStickerMetadata(buffer, emoji = '') {
   const metadata = Buffer.from(JSON.stringify({
     'sticker-pack-id': 'wenux-sticker-studio',
     'sticker-pack-name': STICKER_NAME,
-    'sticker-pack-publisher': STICKER_NAME,
+    'sticker-pack-publisher': STICKER_PUBLISHER,
     emojis: emoji ? [emoji] : []
   }), 'utf8');
   // WhatsApp's sticker JSON lives in TIFF tag 0x5741 (undefined bytes).
