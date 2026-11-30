@@ -39,3 +39,24 @@ test('sound video conversion retains branding, animation, and duration-matched O
     await assert.rejects(convertSoundVideo(silent, { duration: 1 }), /no usable audio/);
   } finally { await rm(scratch, { recursive: true, force: true }); }
 });
+
+test('a busy eight-second clip keeps its full duration using adaptive detail reduction', async () => {
+  const root = fileURLToPath(new URL('../data/tmp/', import.meta.url));
+  await mkdir(root, { recursive: true });
+  const scratch = await mkdtemp(path.join(root, 'test-busy-sound-'));
+  assert.ok(path.resolve(scratch).startsWith(path.resolve(root) + path.sep));
+  try {
+    const input = path.join(scratch, 'busy.mp4');
+    await promisify(execFile)(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=512x512:rate=24,noise=alls=45:allf=t+u:all_seed=42', '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=48000', '-t', '8', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', input], { windowsHide: true, timeout: 30000 });
+    const result = await convertSoundVideo(input, { start: 0, duration: 10, fit: 'cover' });
+    assert.ok(result.sticker.length <= 500 * 1024);
+    assert.ok(Math.abs(result.durationMs - 8000) < 150);
+    assert.ok(result.encoding.detail < 512);
+    assert.match(result.qualityNote, /full clip/);
+    const image = new WebP.Image(); await image.load(result.sticker);
+    assert.equal(image.width, 512); assert.equal(image.height, 512); assert.ok(image.frames.length > 1);
+    const audio = path.join(scratch, 'audio.ogg'); await writeFile(audio, result.audio);
+    const decoded = await promisify(execFile)(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', audio, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], { windowsHide: true, encoding: 'buffer', maxBuffer: 4 * 1024 * 1024 });
+    assert.ok(Math.abs(decoded.stdout.length / (4 * 48000) * 1000 - result.durationMs) < 40);
+  } finally { await rm(scratch, { recursive: true, force: true }); }
+});

@@ -1,3 +1,5 @@
+import { clampVideoClip } from './video-settings.js';
+
 const $ = (id) => document.getElementById(id);
 let busy = false, connected = false, pack = null, sending = false, jobRunning = false;
 let videoFile = null, videoURL = null, uploadingVideo = false;
@@ -105,6 +107,7 @@ function renderJob(job) {
   $('job-detail').textContent = jobRunning
     ? `${job.sent} of ${job.total} sent · Sticker ${job.currentIndex}/${job.total}: ${stages[job.stage] || 'Working'} (${stepElapsed}s) · Total ${elapsed}s`
     : `${job.sent} of ${job.total} sent in ${elapsed}s.${job.processed < job.total ? ` ${job.total - job.processed} not attempted.` : ''} ${job.source === 'video' && job.sent ? 'Open your own chat and tap the sticker’s speaker icon to play the sound.' : 'Open the linked account’s own chat to check them.'}`;
+  if (!jobRunning && job.qualityNote) $('job-detail').textContent += ` ${job.qualityNote}`;
   $('job-errors').replaceChildren();
   for (const error of job.errors) { const li = document.createElement('li'); li.textContent = error.message; $('job-errors').append(li); }
   if (!jobRunning) { selected.clear(); for (const check of $('sticker-grid').querySelectorAll('input')) check.checked = false; }
@@ -138,15 +141,24 @@ $('video-file').addEventListener('change', () => {
   $('preview-clip').disabled = !videoFile;
   updateSelection();
 });
+function syncVideoTrim() {
+  const clip = clampVideoClip($('video-preview').duration, $('video-start').value, $('video-duration').value);
+  if (!clip) return;
+  $('video-start').max = String(clip.maxStart); $('video-start').value = String(clip.start);
+  $('video-duration').max = String(clip.maxDuration); $('video-duration').value = String(clip.duration);
+}
+for (const id of ['video-start', 'video-duration']) $(id).addEventListener('change', syncVideoTrim);
 $('video-preview').addEventListener('loadedmetadata', () => {
   const duration = $('video-preview').duration;
   if (Number.isFinite(duration)) {
     $('video-start').value = '0'; $('video-start').max = String(Math.max(0, duration - 0.3));
     $('video-duration').value = String(Math.min(5, Math.floor(duration * 10) / 10));
+    syncVideoTrim();
   }
 });
 $('video-preview').addEventListener('error', () => { if (videoFile) $('video-file-info').textContent = 'Browser preview unavailable. The server can still try this video.'; });
 $('preview-clip').addEventListener('click', async () => {
+  syncVideoTrim();
   $('video-preview').currentTime = Number($('video-start').value);
   try { await $('video-preview').play(); } catch { showVideoError('This browser cannot preview the video. You can still try creating the sticker.'); }
 });
@@ -155,6 +167,7 @@ $('video-preview').addEventListener('timeupdate', () => {
 });
 $('video-form').addEventListener('submit', async (event) => {
   event.preventDefault(); if (!videoFile || uploadingVideo || jobRunning || !connected) return;
+  syncVideoTrim();
   showVideoError(''); uploadingVideo = true; updateSelection();
   $('video-upload-status').hidden = false; $('video-upload-status').textContent = 'Uploading your video to the local studio…';
   $('send-video').textContent = 'Preparing…';

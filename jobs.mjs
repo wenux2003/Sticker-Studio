@@ -36,6 +36,7 @@ export class SendQueue {
     try {
       const media = await this.step(job, 'convert', timings, () => convert(inputPath, settings));
       job.durationMs = media.durationMs;
+      job.qualityNote = media.qualityNote || '';
       await this.step(job, 'send', timings, () => this.gateway.sendSoundStickerToSelf(media, account, (phase) => { job.sendPhase = phase; job.sendPhaseStartedAt = Date.now(); }));
       job.sent = 1;
       job.results.push({ status: 'sent', timings });
