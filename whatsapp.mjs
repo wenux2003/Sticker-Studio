@@ -1,6 +1,18 @@
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+export function connectionErrorMessage(error, loggedOut = false) {
+  if (loggedOut) return 'Session logged out. Unlink the device on your phone, then reset this session.';
+  const networkCode = error?.data?.code || error?.cause?.code || error?.code;
+  if (['EACCES', 'EPERM'].includes(networkCode)) {
+    return 'Network access to WhatsApp is blocked. Run npm.cmd start in your regular VS Code terminal, then generate a new QR code.';
+  }
+  if (['ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNREFUSED', 'ENETUNREACH', 'ECONNRESET'].includes(networkCode)) {
+    return 'Cannot reach WhatsApp. Check your internet connection or firewall, then try connecting again.';
+  }
+  return 'Connection closed. Try connecting again.';
+}
+
 export class WhatsAppConnection {
   state = { status: 'disconnected', qr: null, number: null, error: null };
   socket = null;
@@ -34,7 +46,7 @@ export class WhatsAppConnection {
           if (connection === 'close') {
             const code = lastDisconnect?.error?.output?.statusCode;
             this.socket = null;
-            this.state = { status: 'disconnected', qr: null, number: null, error: code === DisconnectReason.loggedOut ? 'Session logged out. Unlink the device on your phone, then reset this session.' : 'Connection closed. Try connecting again.' };
+            this.state = { status: 'disconnected', qr: null, number: null, error: connectionErrorMessage(lastDisconnect?.error, code === DisconnectReason.loggedOut) };
             if (code === DisconnectReason.restartRequired) await this.connect();
           }
         } catch {

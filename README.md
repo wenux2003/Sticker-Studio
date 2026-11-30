@@ -15,6 +15,8 @@ Open http://127.0.0.1:3210 on your computer. Register the spare number in WhatsA
 
 Auth keys live in `data/auth/`, excluded from Git. Treat them like account credentials. The server binds to loopback and rejects foreign Host/Origin headers. This is a local tool, not a deployment-ready public service.
 
+If the connection closes before a QR appears, the server needs outbound HTTPS/WebSocket access to `web.whatsapp.com`. A network-restricted agent sandbox can serve the local page while blocking the WhatsApp connection. Run `npm.cmd start` in your regular VS Code terminal, or launch the server with approved network access. Stop the previous server with Ctrl+C before restarting it.
+
 ## Agreed feature scope
 
 - Telegram sticker-pack URL to WhatsApp stickers: static, video and TGS vector conversion.
