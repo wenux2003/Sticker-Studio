@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { AppError } from './telegram.mjs';
 
 export function connectionErrorMessage(error, loggedOut = false) {
   if (loggedOut) return 'Session logged out. Unlink the device on your phone, then reset this session.';
@@ -69,5 +70,14 @@ export class WhatsAppConnection {
     const { rm } = await import('node:fs/promises');
     await rm(new URL('./data/auth/', import.meta.url), { recursive: true, force: true });
     this.state = { status: 'disconnected', qr: null, number: null, error: null };
+  }
+
+  async sendStickerToSelf(buffer, expectedAccount, animated = false) {
+    const { jidNormalizedUser } = await import('baileys');
+    const socket = this.socket;
+    if (!socket || this.state.status !== 'connected' || this.state.number !== expectedAccount) throw new AppError('WhatsApp connection changed. Reconnect and try again.', 409);
+    const jid = jidNormalizedUser(socket.user?.id || '');
+    if (!jid.endsWith('@s.whatsapp.net') || jid.split('@')[0] !== expectedAccount) throw new AppError('Could not verify the linked account’s own chat.', 409);
+    await socket.sendMessage(jid, { sticker: buffer, isAnimated: animated, width: 512, height: 512 });
   }
 }

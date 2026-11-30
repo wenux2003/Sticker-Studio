@@ -1,19 +1,24 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sticker Studio · Connection test</title><link rel="stylesheet" href="/style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sticker Studio</title><link rel="stylesheet" href="/style.css"></head>
 <body>
-  <header><a class="brand" href="/">✳ Sticker Studio</a><span class="badge">LOCAL PROTOTYPE</span></header>
+  <header><a class="brand" href="/"><span class="brand-mark">✳</span> Sticker Studio</a><button id="manage-connection" class="connection-button"><span id="status" class="status">Checking WhatsApp…</span><span class="connection-label">Manage connection</span></button></header>
   <main>
-    <section class="intro"><p class="eyebrow">YOUR STICKERS. YOUR CHAT.</p><h1>A little more<br>personality.</h1><p class="lead">Bring Telegram stickers and your favorite video moments into WhatsApp.</p><div class="scope"><span>Telegram packs</span><span>Videos with sound</span></div></section>
-    <section class="panel" aria-labelledby="connect-title">
-      <div class="panel-heading"><span class="step">01 / CONNECT</span><span id="status" class="status">Disconnected</span></div>
-      <h2 id="connect-title">Link your spare account</h2><p>Use the WhatsApp account registered to your spare number. The number must already have an active WhatsApp account.</p>
-      <div id="qr-area" class="qr-area"><div id="placeholder"><span class="qr-symbol">▦</span><p>Your linking QR code appears here.</p></div><img id="qr" alt="WhatsApp linked-device pairing QR code" hidden><p id="connected" hidden></p></div>
-      <p id="error" class="error" role="alert" hidden></p>
-      <button id="connect" class="primary">Generate QR code</button>
-      <ol><li>Keep this page open on your computer.</li><li>On your iPhone, open the spare WhatsApp account.</li><li>Go to <strong>Settings → Linked Devices → Link a Device</strong> and scan.</li></ol>
-      <button id="reset" class="text-button">Unlink and clear local session</button><p class="small">This prototype only links the account. It does not send messages.</p>
+    <section class="intro"><p class="eyebrow">YOUR STICKERS. YOUR CHAT.</p><h1>A new home for<br>your favorite stickers.</h1><p class="lead">Pick a Telegram pack. Choose your favorites. Bring them into WhatsApp.</p></section>
+    <section class="studio" aria-label="Sticker studio">
+      <nav class="tabs" aria-label="Studio tools"><button id="telegram-tab" class="tab active" aria-pressed="true">Telegram Stickers</button><button id="video-tab" class="tab" aria-pressed="false">Video with Audio <span class="tag">In development</span></button></nav>
+      <div id="telegram-panel" class="workspace">
+        <div class="section-heading"><div><h2>Start with a sticker pack</h2><p>Paste a Telegram pack link to see what’s inside.</p></div><div class="bot-chip"><span id="bot-status">Checking Telegram bot…</span><button id="check-bot" class="text-button">Recheck</button></div></div>
+        <form id="pack-form"><label class="sr-only" for="pack-link">Telegram sticker-pack link</label><input id="pack-link" name="link" type="text" placeholder="https://t.me/addstickers/your_favorite_pack" autocomplete="off" required maxlength="250"><button id="load-pack" class="primary" type="submit">Preview pack</button></form>
+        <p id="pack-error" class="error" role="alert" hidden></p>
+        <div id="empty-state" class="empty-state"><span class="empty-icon">✳</span><h3>Your next favorites are waiting</h3><p>In Telegram, open a sticker pack, tap its menu, and choose <strong>Share</strong> or <strong>Copy Link</strong>. Paste that link above.</p><span class="format-note">Static · Video · Vector animation</span></div>
+        <section id="pack-results" aria-labelledby="pack-title" hidden><div class="pack-toolbar"><div><h3 id="pack-title"></h3><p id="pack-count"></p></div><div class="selection-actions"><button id="select-all" class="secondary">Select first 30</button><button id="clear-selection" class="text-button">Clear</button></div></div><div id="sticker-grid" class="sticker-grid"></div><div class="send-bar"><span id="selection-count" aria-live="polite">0 selected</span><button id="send-selected" class="primary" disabled>Send to my WhatsApp</button></div><p class="small">Up to 30 at a time. Stickers arrive in the linked account’s own chat, where you can add them to Favorites.</p></section>
+        <section id="job-panel" class="job-panel" aria-live="polite" hidden><strong id="job-title"></strong><progress id="job-progress" value="0" max="1"></progress><p id="job-detail"></p><ul id="job-errors"></ul></section>
+      </div>
+      <div id="video-panel" class="workspace video-workspace" hidden><span class="empty-icon">♫</span><h2>Keep the moment. Keep the sound.</h2><p>Native sound-sticker support is still being tested. Video upload will be available after we verify audible playback on your iPhone.</p><p class="small">A separate audio message would not be the same feature.</p></div>
     </section>
-    <aside><strong>Next: prove sound-sticker support</strong><p>Telegram conversion is the planned first feature. Native video stickers with audio still need a successful device test; this prototype does not claim audio support.</p></aside>
-  </main><footer>Runs on this computer · Session keys stay in the local data folder</footer><script src="/app.js" type="module"></script>
+    <p class="local-note">Made for your spare account. Runs locally on this computer.</p>
+  </main>
+  <dialog id="connection-dialog" aria-labelledby="connect-title"><div class="dialog-heading"><span class="eyebrow">WHATSAPP CONNECTION</span><button id="close-connection" class="icon-button" aria-label="Close connection settings">✕</button></div><h2 id="connect-title">Link your spare account</h2><p>Scan with the WhatsApp account registered to your spare number.</p><div id="qr-area" class="qr-area"><div id="placeholder"><span class="qr-symbol">▦</span><p>Your linking QR code appears here.</p></div><img id="qr" alt="WhatsApp linked-device pairing QR code" hidden><p id="connected" hidden></p></div><p id="error" class="error" role="alert" hidden></p><button id="connect" class="primary">Generate QR code</button><p class="small">On iPhone: <strong>Settings → Linked Devices → Link a Device</strong>.</p><button id="reset" class="text-button">Unlink and clear local session</button></dialog>
+  <script src="/app.js" type="module"></script>
 </body></html>

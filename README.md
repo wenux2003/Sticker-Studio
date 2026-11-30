@@ -4,7 +4,7 @@ Local MVP for an iPhone user, linked to a separate WhatsApp account.
 
 ## Current prototype
 
-QR pairing, connection status, persisted local credentials, and session reset. No messages are sent. The Telegram importer and video conversion are not implemented yet.
+QR pairing, restored local sessions, Telegram pack previews, sticker selection, static/video/TGS conversion, and queued sending to the linked account’s own WhatsApp chat. Native sound stickers and forwarding stickers to the Telegram bot are not implemented yet.
 
 ```powershell
 npm.cmd install --cache .npm-cache
@@ -27,11 +27,17 @@ If the connection closes before a QR appears, the server needs outbound HTTPS/We
 
 No personal Telegram login is required. Create a dedicated bot using Telegram's verified @BotFather. Keep its token on the backend, never in browser code or committed files.
 
-After creating your bot, open `.env` in VS Code, paste the token after `TELEGRAM_BOT_TOKEN=`, and save it. If `.env` is missing, copy `.env.example` to `.env` first. The start command loads this local settings file. Restart the server after changing it. Setting the token prepares the backend; the Telegram import screen is still pending implementation.
+After creating your bot, open `.env` in VS Code, paste the token after `TELEGRAM_BOT_TOKEN=`, and save it. If `.env` is missing, copy `.env.example` to `.env` first. The start command loads this local settings file. Restart the server after changing it.
 
-Two inputs are planned: paste a `t.me/addstickers/<pack-name>` link, or send/forward an existing sticker to the bot. Telegram's incoming `Sticker` object can include `set_name`; use `getStickerSet` to fetch that pack. A sticker without `set_name` can be imported individually using its `file_id`. Bots cannot automatically read your recent stickers, favorites, or old personal chats. Bot inbox access must be restricted to the configured Telegram user.
+In the Telegram Stickers tab, paste a `t.me/addstickers/...` link, click Preview pack, select up to 30 stickers, and click Send to my WhatsApp. For a first test select a single sticker, then check the linked account’s own chat on your phone. Native sound stickers remain unavailable while compatibility is investigated. Preview images are static thumbnails even when the source sticker is animated.
 
-The interface should have two clean tabs (Telegram Stickers and Video with Audio), clear previews and selection, and a compact WhatsApp connection indicator. The current QR prototype is only the initial connection screen.
+The server converts static images with Sharp, Telegram WebM stickers with FFmpeg/libvpx/libwebp, and gzipped TGS animations with a locally bundled dotLottie WASM renderer before FFmpeg encoding. Outputs use a 512×512 canvas, preserve transparency, and enforce 100 KB static / 500 KB animated limits. Complex unsupported assets fail with a visible error rather than silently becoming static. Each batch is paced and is never retried automatically; pacing does not guarantee protection against account restrictions.
+
+Sending is triggered only by the web app’s Send button. The backend accepts sticker IDs from loaded packs and derives the destination from the currently linked WhatsApp socket; it does not accept a recipient number. Tokens and Telegram file URLs stay on the backend. Temporary conversion files are removed after use; the in-memory pack list is cleared when the server restarts.
+
+Pack links are supported now. Sending/forwarding an existing sticker to the bot is planned: Telegram's incoming `Sticker` object can include `set_name` to fetch that pack. A sticker without `set_name` can be imported individually using its `file_id`. Bots cannot automatically read your recent stickers, favorites, or old personal chats. Bot inbox access must be restricted to the configured Telegram user before implementing this feature.
+
+The interface has Telegram Stickers and Video with Audio tabs, previews and selection, and a compact WhatsApp connection indicator. The Video with Audio tab explicitly reports its pending status.
 
 ## Sound-sticker investigation
 
@@ -44,4 +50,4 @@ Baileys is unofficial; using a spare account does not remove the possibility of 
 
 ## Verification
 
-`npm.cmd test` checks the local HTTP boundary without making a WhatsApp connection. QR pairing and sound-sticker playback require manual verification on the phone.
+`npm.cmd test` checks the local HTTP boundary, Telegram error redaction and pack parsing, queue/account restrictions, and static/vector/video conversion with transparent output. Tests do not connect to Telegram or WhatsApp. Actual delivery and sound-sticker playback require device verification.
