@@ -1,6 +1,19 @@
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { AppError } from './telegram.mjs';
+import { withDeadline } from './deadlines.mjs';
+import { Agent } from 'node:https';
+
+// Use IPv4 for media hosts: dual-stack connections can stall on this machine.
+const mediaAgent = new Agent({ keepAlive: true, family: 4 });
+
+export function sendErrorMessage(error) {
+  const code = error?.data?.code || error?.cause?.code || error?.code;
+  if (['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'EAI_AGAIN', 'ENOTFOUND'].includes(code) || /timeout|timed out/i.test(error?.message || '')) return 'WhatsApp upload or delivery timed out. Check your own chat before trying again.';
+  if (/upload/i.test(error?.message || '')) return 'WhatsApp could not upload the sticker. Check your connection and try one sticker at a time.';
+  if (/connection|closed/i.test(error?.message || '')) return 'WhatsApp disconnected while sending. Reconnect and check your own chat before retrying.';
+  return 'WhatsApp could not send this sticker. Check your own chat before retrying.';
+}
 
 export function connectionErrorMessage(error, loggedOut = false) {
   if (loggedOut) return 'Session logged out. Unlink the device on your phone, then reset this session.';
@@ -19,6 +32,8 @@ export class WhatsAppConnection {
   socket = null;
   generation = 0;
 
+  constructor({ sendTimeoutMs = 60000 } = {}) { this.sendTimeoutMs = sendTimeoutMs; }
+
   async connect() {
     if (['connecting', 'waiting-for-scan', 'connected'].includes(this.state.status)) return;
     const generation = ++this.generation;
@@ -30,7 +45,17 @@ export class WhatsAppConnection {
       await mkdir(new URL('./data/auth/', import.meta.url), { recursive: true });
       const { state, saveCreds } = await useMultiFileAuthState(fileURLToPath(new URL('./data/auth/', import.meta.url)));
       if (generation !== this.generation) return;
-      const socket = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), syncFullHistory: false, markOnlineOnConnect: false });
+      const logger = pino({ level: 'warn' }, { write: (line) => {
+        // Retain only a safe classification, never URLs, session keys or raw traces.
+        try {
+          const entry = JSON.parse(line);
+          if (entry.msg?.startsWith('Error in uploading')) {
+            const code = entry.trace?.match(/\b(ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|UND_ERR_CONNECT_TIMEOUT)\b/)?.[1];
+            this.uploadIssue = sendErrorMessage({ code, message: entry.trace });
+          }
+        } catch { /* Ignore library diagnostics that are not structured JSON. */ }
+      } });
+      const socket = makeWASocket({ auth: state, logger, syncFullHistory: false, markOnlineOnConnect: false, defaultQueryTimeoutMs: 20000, fetchAgent: mediaAgent });
       this.socket = socket;
       socket.ev.on('creds.update', saveCreds);
       socket.ev.on('connection.update', async ({ qr, connection, lastDisconnect }) => {
@@ -72,12 +97,39 @@ export class WhatsAppConnection {
     this.state = { status: 'disconnected', qr: null, number: null, error: null };
   }
 
-  async sendStickerToSelf(buffer, expectedAccount, animated = false) {
+  async sendStickerToSelf(buffer, expectedAccount, animated = false, onProgress = () => {}) {
     const { jidNormalizedUser } = await import('baileys');
     const socket = this.socket;
     if (!socket || this.state.status !== 'connected' || this.state.number !== expectedAccount) throw new AppError('WhatsApp connection changed. Reconnect and try again.', 409);
     const jid = jidNormalizedUser(socket.user?.id || '');
     if (!jid.endsWith('@s.whatsapp.net') || jid.split('@')[0] !== expectedAccount) throw new AppError('Could not verify the linked account’s own chat.', 409);
-    await socket.sendMessage(jid, { sticker: buffer, isAnimated: animated, width: 512, height: 512 });
+    const timeout = new AppError('WhatsApp did not finish sending within 60 seconds. The connection was stopped. Check your own chat, then reconnect before retrying.', 504);
+    timeout.stopBatch = true;
+    this.uploadIssue = null;
+    try {
+      onProgress('prepare');
+      await withDeadline(socket.sendMessage(jid, { sticker: buffer, isAnimated: animated, width: 512, height: 512 }, {
+        mediaUploadTimeoutMs: 15000,
+        upload: async (...args) => {
+          onProgress('upload');
+          const result = await socket.waUploadToServer(...args);
+          onProgress('delivery');
+          return result;
+        }
+      }), this.sendTimeoutMs, timeout, () => {
+        // Close this socket so a timed-out operation cannot later relay a message.
+        if (this.socket === socket) {
+          ++this.generation;
+          this.socket = null;
+          this.state = { status: 'disconnected', qr: null, number: null, error: timeout.message };
+        }
+        socket.end(new Error('Sticker send deadline exceeded'));
+      });
+    } catch (error) {
+      if (error === timeout) throw error;
+      const failure = new AppError(this.uploadIssue || sendErrorMessage(error), 502);
+      failure.stopBatch = true;
+      throw failure;
+    }
   }
 }

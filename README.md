@@ -37,6 +37,10 @@ Every converted sticker includes pack name `ῳɛŋųҳ` and publisher `ֆȶɨƈ
 
 Sending is triggered only by the web app’s Send button. The backend accepts sticker IDs from loaded packs and derives the destination from the currently linked WhatsApp socket; it does not accept a recipient number. Tokens and Telegram file URLs stay on the backend. Temporary conversion files are removed after use; the in-memory pack list is cleared when the server restarts.
 
+Batch progress shows the current sticker, download/conversion/send stage, and elapsed time. Upload attempts time out after 15 seconds per host; the overall WhatsApp send has a 60-second deadline and closes its socket on timeout. A send failure stops the rest of the batch rather than retrying an uncertain delivery. Reconnect and check your own chat before trying again. Animation conversion has a shared 45-second budget across compression attempts. A bounded 16 MB memory cache reuses successful conversions during the current server session.
+
+Media uploads use a reusable IPv4 HTTPS agent because the default dual-stack connection to WhatsApp’s media host stalled during local troubleshooting. The WhatsApp Web socket keeps its normal connection settings.
+
 Pack links are supported now. Sending/forwarding an existing sticker to the bot is planned: Telegram's incoming `Sticker` object can include `set_name` to fetch that pack. A sticker without `set_name` can be imported individually using its `file_id`. Bots cannot automatically read your recent stickers, favorites, or old personal chats. Bot inbox access must be restricted to the configured Telegram user before implementing this feature.
 
 The interface has Telegram Stickers and Video with Audio tabs, previews and selection, and a compact WhatsApp connection indicator. The Video with Audio tab explicitly reports its pending status.

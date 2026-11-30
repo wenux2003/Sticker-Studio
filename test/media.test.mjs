@@ -75,3 +75,13 @@ test('VP9 video conversion preserves animation and transparency', async () => {
     assert.equal(rgba[3], 0); assert.ok(rgba[(200 * 512 + 150) * 4 + 3] > 240);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('reusing a conversion preserves branding and does not share mutable output buffers', async () => {
+  const source = await sharp({ create: { width: 80, height: 80, channels: 4, background: '#00ff0080' } }).png().toBuffer();
+  const first = await convertSticker(source, 'static', '💚');
+  const original = Buffer.from(first);
+  first.fill(0);
+  const second = await convertSticker(source, 'static', '💚');
+  assert.deepEqual(second, original);
+  await verifyStickerName(second, ['💚']);
+});

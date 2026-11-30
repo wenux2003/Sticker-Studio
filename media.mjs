@@ -5,18 +5,24 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { AppError } from './telegram.mjs';
 import { addStickerMetadata } from './sticker-metadata.mjs';
+import { createHash } from 'node:crypto';
 
-async function runFfmpeg(args) {
+const convertedCache = new Map();
+let cachedBytes = 0;
+const MAX_CACHE_BYTES = 16 * 1024 * 1024;
+
+async function runFfmpeg(args, timeoutMs) {
   const { default: binary } = await import('ffmpeg-static');
   return new Promise((resolve, reject) => {
     const child = spawn(process.env.FFMPEG_PATH || binary, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: 'ignore' });
-    const timer = setTimeout(() => { child.kill(); reject(new AppError('Sticker conversion timed out. Try a simpler sticker.')); }, 60000);
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
     child.once('error', () => { clearTimeout(timer); reject(new AppError('FFmpeg is unavailable. Reinstall ffmpeg-static or set FFMPEG_PATH.', 503)); });
-    child.once('exit', (code) => { clearTimeout(timer); code === 0 ? resolve() : reject(new AppError('Could not convert this animated sticker.')); });
+    child.once('exit', (code) => { clearTimeout(timer); timedOut ? reject(new AppError('Animation conversion reached its 45-second limit. Try another sticker.')) : code === 0 ? resolve() : reject(new AppError('Could not convert this animated sticker.')); });
   });
 }
 
-async function vectorFrames(source, destination) {
+async function vectorFrames(source, destination, deadline) {
   let animation;
   try { animation = JSON.parse(gunzipSync(source, { maxOutputLength: 4 * 1024 * 1024 })); } catch { throw new AppError('Invalid Telegram vector sticker.'); }
   const duration = (animation.op - animation.ip) / animation.fr;
@@ -36,16 +42,35 @@ async function vectorFrames(source, destination) {
     });
     const frames = [];
     for (let i = 0; i < Math.ceil(duration * 15); i++) {
+      if (Date.now() > deadline) throw new AppError('Animation conversion reached its 45-second limit. Try another sticker.');
       player.setFrame(i * animation.fr / 15);
       const frame = Buffer.from(player.buffer);
       if (frame.length !== 512 * 512 * 4) throw new AppError('Vector renderer returned an invalid frame.');
       frames.push(frame);
+      if (i % 5 === 0) await new Promise((resolve) => setImmediate(resolve));
     }
     await writeFile(destination, Buffer.concat(frames));
   } finally { player.destroy(); }
 }
 
 export async function convertSticker(source, kind, emoji = '') {
+  const key = createHash('sha256').update(source).update(JSON.stringify([kind, emoji])).digest('hex');
+  if (convertedCache.has(key)) {
+    const result = convertedCache.get(key);
+    convertedCache.delete(key); convertedCache.set(key, result);
+    return Buffer.from(result);
+  }
+  const result = await encodeSticker(source, kind, emoji);
+  while (convertedCache.size && (convertedCache.size >= 64 || cachedBytes + result.length > MAX_CACHE_BYTES)) {
+    const oldest = convertedCache.keys().next().value;
+    cachedBytes -= convertedCache.get(oldest).length; convertedCache.delete(oldest);
+  }
+  convertedCache.set(key, result); cachedBytes += result.length;
+  return Buffer.from(result);
+}
+
+async function encodeSticker(source, kind, emoji) {
+  const deadline = Date.now() + 45000;
   const { default: sharp } = await import('sharp');
   if (kind === 'static') {
     for (const quality of [90, 75, 60, 40, 20]) {
@@ -62,12 +87,14 @@ export async function convertSticker(source, kind, emoji = '') {
   if (!path.resolve(scratch).startsWith(path.resolve(root) + path.sep)) throw new Error('Invalid scratch path');
   try {
     const input = path.join(scratch, kind === 'vector' ? 'input.rgba' : 'input.webm');
-    if (kind === 'vector') await vectorFrames(source, input);
+    if (kind === 'vector') await vectorFrames(source, input, deadline);
     else await writeFile(input, source);
     const output = path.join(scratch, 'output.webp');
     const sourceArgs = kind === 'vector' ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', '512x512', '-framerate', '15'] : ['-c:v', 'libvpx-vp9'];
     for (const [fps, quality] of [[15, 75], [12, 55], [10, 35], [8, 20]]) {
-      await runFfmpeg([...sourceArgs, '-i', input, '-t', '10', '-an', '-vf', `fps=${fps},scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=bgra`, '-c:v', 'libwebp_anim', '-q:v', String(quality), '-loop', '0', output]);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new AppError('Animation conversion reached its 45-second limit. Try another sticker.');
+      await runFfmpeg([...sourceArgs, '-i', input, '-t', '10', '-an', '-vf', `fps=${fps},scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=bgra`, '-c:v', 'libwebp_anim', '-compression_level', '3', '-q:v', String(quality), '-loop', '0', output], remaining);
       const buffer = await addStickerMetadata(await readFile(output), emoji);
       if (buffer.length <= 500 * 1024) return buffer;
     }

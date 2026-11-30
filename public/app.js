@@ -94,9 +94,15 @@ function renderJob(job) {
   if (!job) return;
   jobRunning = job.status === 'running';
   $('job-panel').hidden = false;
-  $('job-title').textContent = jobRunning ? 'Bringing your stickers into WhatsApp…' : job.status === 'completed' ? 'Stickers sent to your own chat' : 'Batch finished with a problem';
+  $('job-title').textContent = jobRunning ? 'Bringing your stickers into WhatsApp…' : job.status === 'completed' ? 'Stickers sent to your own chat' : job.processed < job.total ? 'Batch stopped' : 'Batch finished with a problem';
   $('job-progress').max = job.total; $('job-progress').value = job.processed;
-  $('job-detail').textContent = `${job.sent} of ${job.total} sent${jobRunning ? ` · ${job.processed} processed. Keep WhatsApp connected.` : '. Open the linked account’s own chat to check them.'}`;
+  const stages = { download: 'Downloading from Telegram', convert: 'Preparing sticker', send: 'Sending to WhatsApp', pause: 'Pausing briefly' };
+  if (job.stage === 'send') stages.send = { prepare: 'Preparing WhatsApp delivery', upload: 'Uploading to WhatsApp', delivery: 'Delivering to your own chat' }[job.sendPhase] || stages.send;
+  const elapsed = Math.max(0, Math.round(((job.finishedAt || Date.now()) - (job.startedAt || Date.now())) / 1000));
+  const stepElapsed = Math.max(0, Math.round((Date.now() - (job.stageStartedAt || Date.now())) / 1000));
+  $('job-detail').textContent = jobRunning
+    ? `${job.sent} of ${job.total} sent · Sticker ${job.currentIndex}/${job.total}: ${stages[job.stage] || 'Working'} (${stepElapsed}s) · Total ${elapsed}s`
+    : `${job.sent} of ${job.total} sent in ${elapsed}s.${job.processed < job.total ? ` ${job.total - job.processed} not attempted.` : ''} Open the linked account’s own chat to check them.`;
   $('job-errors').replaceChildren();
   for (const error of job.errors) { const li = document.createElement('li'); li.textContent = error.message; $('job-errors').append(li); }
   if (!jobRunning) { selected.clear(); for (const check of $('sticker-grid').querySelectorAll('input')) check.checked = false; }
