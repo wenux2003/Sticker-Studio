@@ -26,7 +26,7 @@ export class SendQueue {
       }
       try {
         const source = await this.telegram.download(sticker.fileId);
-        const converted = await this.convert(source, sticker.kind);
+        const converted = await this.convert(source, sticker.kind, sticker.emoji);
         await this.gateway.sendStickerToSelf(converted, account, sticker.kind !== 'static');
         job.sent++;
       } catch (error) {

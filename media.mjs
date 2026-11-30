@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { AppError } from './telegram.mjs';
+import { addStickerMetadata } from './sticker-metadata.mjs';
 
 async function runFfmpeg(args) {
   const { default: binary } = await import('ffmpeg-static');
@@ -44,11 +45,12 @@ async function vectorFrames(source, destination) {
   } finally { player.destroy(); }
 }
 
-export async function convertSticker(source, kind) {
+export async function convertSticker(source, kind, emoji = '') {
   const { default: sharp } = await import('sharp');
   if (kind === 'static') {
     for (const quality of [90, 75, 60, 40, 20]) {
-      const output = await sharp(source, { limitInputPixels: 2048 * 2048 }).rotate().resize(512, 512, { fit: 'contain', background: '#00000000' }).webp({ quality }).toBuffer();
+      const encoded = await sharp(source, { limitInputPixels: 2048 * 2048 }).rotate().resize(512, 512, { fit: 'contain', background: '#00000000' }).webp({ quality }).toBuffer();
+      const output = await addStickerMetadata(encoded, emoji);
       if (output.length <= 100 * 1024) return output;
     }
     throw new AppError('This sticker could not fit WhatsApp’s file-size limit.');
@@ -66,7 +68,7 @@ export async function convertSticker(source, kind) {
     const sourceArgs = kind === 'vector' ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', '512x512', '-framerate', '15'] : ['-c:v', 'libvpx-vp9'];
     for (const [fps, quality] of [[15, 75], [12, 55], [10, 35], [8, 20]]) {
       await runFfmpeg([...sourceArgs, '-i', input, '-t', '10', '-an', '-vf', `fps=${fps},scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=bgra`, '-c:v', 'libwebp_anim', '-q:v', String(quality), '-loop', '0', output]);
-      const buffer = await readFile(output);
+      const buffer = await addStickerMetadata(await readFile(output), emoji);
       if (buffer.length <= 500 * 1024) return buffer;
     }
     throw new AppError('Animation is too complex for WhatsApp’s file-size limit.');
