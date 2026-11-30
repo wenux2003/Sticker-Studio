@@ -4,7 +4,7 @@ Local MVP for an iPhone user, linked to a separate WhatsApp account.
 
 ## Current prototype
 
-QR pairing, restored local sessions, Telegram pack previews, sticker selection, static/video/TGS conversion, and queued sending to the linked account’s own WhatsApp chat. Native sound stickers and forwarding stickers to the Telegram bot are not implemented yet.
+QR pairing, restored local sessions, Telegram pack previews, sticker selection, static/video/TGS conversion, and queued sending to the linked account’s own WhatsApp chat. Video upload, trimming, and native sound-sticker sending are implemented. Audible playback on the user's iPhone was confirmed on December 1, 2026. Forwarding stickers to the Telegram bot is not implemented yet.
 
 ```powershell
 npm.cmd install --cache .npm-cache
@@ -29,7 +29,7 @@ No personal Telegram login is required. Create a dedicated bot using Telegram's 
 
 After creating your bot, open `.env` in VS Code, paste the token after `TELEGRAM_BOT_TOKEN=`, and save it. If `.env` is missing, copy `.env.example` to `.env` first. The start command loads this local settings file. Restart the server after changing it.
 
-In the Telegram Stickers tab, paste a `t.me/addstickers/...` link, click Preview pack, select up to 30 stickers, and click Send to my WhatsApp. For a first test select a single sticker, then check the linked account’s own chat on your phone. Native sound stickers remain unavailable while compatibility is investigated. Preview images are static thumbnails even when the source sticker is animated.
+In the Telegram Stickers tab, paste a `t.me/addstickers/...` link, click Preview pack, select up to 30 stickers, and click Send to my WhatsApp. For a first test select a single sticker, then check the linked account’s own chat on your phone. Preview images are static thumbnails even when the source sticker is animated.
 
 The server converts static images with Sharp, Telegram WebM stickers with FFmpeg/libvpx/libwebp, and gzipped TGS animations with a locally bundled dotLottie WASM renderer before FFmpeg encoding. Outputs use a 512×512 canvas, preserve transparency, and enforce 100 KB static / 500 KB animated limits. Complex unsupported assets fail with a visible error rather than silently becoming static. Each batch is paced and is never retried automatically; pacing does not guarantee protection against account restrictions.
 
@@ -43,17 +43,18 @@ Media uploads use a reusable IPv4 HTTPS agent because the default dual-stack con
 
 Pack links are supported now. Sending/forwarding an existing sticker to the bot is planned: Telegram's incoming `Sticker` object can include `set_name` to fetch that pack. A sticker without `set_name` can be imported individually using its `file_id`. Bots cannot automatically read your recent stickers, favorites, or old personal chats. Bot inbox access must be restricted to the configured Telegram user before implementing this feature.
 
-The interface has Telegram Stickers and Video with Audio tabs, previews and selection, and a compact WhatsApp connection indicator. The Video with Audio tab explicitly reports its pending status.
+The interface defaults to Video with Audio, with Telegram Stickers alongside it and a compact WhatsApp connection indicator.
 
-## Sound-sticker investigation
+## Video with Audio
 
-The upstream Baileys protocol checked on November 30, 2026 did not define `audioStickerMessage`:
-https://github.com/WhiskeySockets/Baileys/blob/master/WAProto/WAProto.proto
+Choose an MP4, MOV, or WebM video with original sound (up to 60 MB), choose a start time and a 0.3–10 second clip, and choose whole-frame containment or center crop. Preview the clip, then click Create & send sound sticker. The backend prepares branded animated WebP and duration-matched Ogg/Opus audio and sends one native sticker message with embedded audio. No separate voice note is sent. The shared queue prevents Telegram and video jobs from overlapping; uploaded source files and temporary conversion files are removed when the job finishes.
 
-Do not invent protobuf field numbers based on the planning document. A successful send and audible playback on the user's actual iPhone are required to claim support. A silent sticker plus a separate audio message is not the requested feature. Resolve native audio compatibility before implementing the complete editor.
+Baileys 7.0.0-rc14 lacks the sound-sticker fields, so `sound-protocol.mjs` adds the native envelope only to explicitly marked sound-sticker messages. Its layout and audio streaming sidecar are informed by the MIT-licensed implementation in [coelhobugado/whatsapp-figurinhas-com-som](https://github.com/coelhobugado/whatsapp-figurinhas-com-som/blob/main/src/sound-sticker.ts). Attribution and license are preserved in `LICENSE.sound-sticker`. Ordinary sticker/text serialization is tested to remain unchanged.
+
+This uses an experimental, reverse-engineered format: Message.134 → FutureProofMessage.1 → Message.26 → StickerMessage.26 AudioMessage. On December 1, 2026 a two-second animated test with an 880 Hz tone was processed and sent through the upload endpoint in 6.6 seconds; the user confirmed audible playback on their iPhone. This verifies the current linked account and device, rather than every WhatsApp version. Open your own chat and tap the sticker's sound icon to play. Videos without a usable audio track fail with a visible error.
 
 Baileys is unofficial; using a spare account does not remove the possibility of session restrictions or breakage.
 
 ## Verification
 
-`npm.cmd test` checks the local HTTP boundary, Telegram error redaction and pack parsing, queue/account restrictions, and static/vector/video conversion with transparent output. Tests do not connect to Telegram or WhatsApp. Actual delivery and sound-sticker playback require device verification.
+`npm.cmd test` checks the local HTTP boundary, Telegram error redaction and pack parsing, queue/account restrictions, static/vector/video conversion, audio/video duration alignment, upload limits, sound-envelope serialization, linked-device copies, audio sidecar verification, and ordinary-message compatibility. Tests do not connect to Telegram or WhatsApp. Actual playback requires device verification.

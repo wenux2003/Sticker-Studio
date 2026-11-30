@@ -98,6 +98,26 @@ export class WhatsAppConnection {
   }
 
   async sendStickerToSelf(buffer, expectedAccount, animated = false, onProgress = () => {}) {
+    return this.deliverToSelf(expectedAccount, async (socket, jid) => {
+      onProgress('prepare');
+      await socket.sendMessage(jid, { sticker: buffer, isAnimated: animated, width: 512, height: 512 }, {
+        mediaUploadTimeoutMs: 15000,
+        upload: async (...args) => {
+          onProgress('upload');
+          const result = await socket.waUploadToServer(...args);
+          onProgress('delivery');
+          return result;
+        }
+      });
+    });
+  }
+
+  async sendSoundStickerToSelf(input, expectedAccount, onProgress = () => {}) {
+    const { sendNativeSoundSticker } = await import('./sound-protocol.mjs');
+    return this.deliverToSelf(expectedAccount, (socket, jid) => sendNativeSoundSticker(socket, jid, input, onProgress));
+  }
+
+  async deliverToSelf(expectedAccount, operation) {
     const { jidNormalizedUser } = await import('baileys');
     const socket = this.socket;
     if (!socket || this.state.status !== 'connected' || this.state.number !== expectedAccount) throw new AppError('WhatsApp connection changed. Reconnect and try again.', 409);
@@ -107,16 +127,7 @@ export class WhatsAppConnection {
     timeout.stopBatch = true;
     this.uploadIssue = null;
     try {
-      onProgress('prepare');
-      await withDeadline(socket.sendMessage(jid, { sticker: buffer, isAnimated: animated, width: 512, height: 512 }, {
-        mediaUploadTimeoutMs: 15000,
-        upload: async (...args) => {
-          onProgress('upload');
-          const result = await socket.waUploadToServer(...args);
-          onProgress('delivery');
-          return result;
-        }
-      }), this.sendTimeoutMs, timeout, () => {
+      return await withDeadline(operation(socket, jid), this.sendTimeoutMs, timeout, () => {
         // Close this socket so a timed-out operation cannot later relay a message.
         if (this.socket === socket) {
           ++this.generation;

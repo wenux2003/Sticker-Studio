@@ -10,7 +10,7 @@ test('send queue prevents parallel batches and preserves linked-account destinat
   const telegram = { sticker: () => ({ fileId: 'file', kind: 'static' }), download: () => new Promise((resolve) => { finish = resolve; }) };
   const queue = new SendQueue(telegram, gateway, async (source) => source, async () => {});
   const job = queue.start('pack', ['one']);
-  assert.throws(() => queue.start('pack', ['two']), /already sending/);
+  assert.throws(() => queue.start('pack', ['two']), /already running/);
   finish(Buffer.from('webp'));
   while (job.status === 'running') await new Promise((resolve) => setImmediate(resolve));
   assert.equal(job.sent, 1);

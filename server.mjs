@@ -1,10 +1,12 @@
 import http from 'node:http';
-import { readFile, access } from 'node:fs/promises';
+import { readFile, access, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { WhatsAppConnection } from './whatsapp.mjs';
 import { Telegram, AppError } from './telegram.mjs';
 import { SendQueue } from './jobs.mjs';
 import { stickerPreview } from './media.mjs';
+import { saveVideoUpload } from './video-upload.mjs';
+import { videoSettings } from './sound-media.mjs';
 
 async function readJson(req) {
   let size = 0; const chunks = [];
@@ -24,7 +26,7 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
   return http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'");
     const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host || '')) return json(403, { error: 'Open this app using http://127.0.0.1:3210.' });
     if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'Cross-origin requests are blocked.' });
@@ -43,6 +45,22 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
       }
       if (req.method === 'POST') {
         if (req.headers['x-sticker-studio'] !== '1') return json(403, { error: 'Open the app to manage this session.' });
+        if (url.pathname === '/api/video/upload') {
+          const settings = videoSettings(Object.fromEntries(url.searchParams));
+          queue.assertAvailable();
+          queue.uploading = true;
+          let inputPath;
+          try {
+            inputPath = await saveVideoUpload(req);
+            queue.uploading = false;
+            const job = queue.startVideo(inputPath, settings);
+            inputPath = null; // The job owns cleanup from this point.
+            return json(202, job);
+          } finally {
+            queue.uploading = false;
+            if (inputPath) await rm(inputPath, { force: true });
+          }
+        }
         if (url.pathname === '/api/connect') { await gateway.connect(); return json(200, gateway.state); }
         if (url.pathname === '/api/reset') { await gateway.reset(); return json(200, gateway.state); }
         if (url.pathname === '/api/telegram/import') {
@@ -55,7 +73,7 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
         }
         return json(404, { error: 'Unknown action.' });
       }
-      const files = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+      const files = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/video.css': ['video.css', 'text/css'] };
       if (req.method !== 'GET' || !files[url.pathname]) return json(404, { error: 'Not found.' });
       const [name, type] = files[url.pathname];
       const content = await readFile(new URL(`./public/${name}`, import.meta.url));

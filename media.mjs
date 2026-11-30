@@ -11,14 +11,14 @@ const convertedCache = new Map();
 let cachedBytes = 0;
 const MAX_CACHE_BYTES = 16 * 1024 * 1024;
 
-async function runFfmpeg(args, timeoutMs) {
+export async function runFfmpeg(args, timeoutMs, failureMessage = 'Could not convert this animated sticker.') {
   const { default: binary } = await import('ffmpeg-static');
   return new Promise((resolve, reject) => {
     const child = spawn(process.env.FFMPEG_PATH || binary, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: 'ignore' });
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
     child.once('error', () => { clearTimeout(timer); reject(new AppError('FFmpeg is unavailable. Reinstall ffmpeg-static or set FFMPEG_PATH.', 503)); });
-    child.once('exit', (code) => { clearTimeout(timer); timedOut ? reject(new AppError('Animation conversion reached its 45-second limit. Try another sticker.')) : code === 0 ? resolve() : reject(new AppError('Could not convert this animated sticker.')); });
+    child.once('exit', (code) => { clearTimeout(timer); timedOut ? reject(new AppError('Media conversion reached its time limit. Try a shorter clip.')) : code === 0 ? resolve() : reject(new AppError(failureMessage)); });
   });
 }
 

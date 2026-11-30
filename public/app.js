@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 let busy = false, connected = false, pack = null, sending = false, jobRunning = false;
+let videoFile = null, videoURL = null, uploadingVideo = false;
 const selected = new Set();
 function render(state) {
   connected = state.status === 'connected';
@@ -55,7 +56,8 @@ $('check-bot').addEventListener('click', checkBot);
 function showPackError(message) { $('pack-error').textContent = message; $('pack-error').hidden = !message; }
 function updateSelection() {
   $('selection-count').textContent = `${selected.size} selected${!connected ? ' · Connect WhatsApp to send' : ''}`;
-  $('send-selected').disabled = !connected || !selected.size || sending || jobRunning;
+  $('send-selected').disabled = !connected || !selected.size || sending || jobRunning || uploadingVideo;
+  $('send-video').disabled = !connected || !videoFile || sending || jobRunning || uploadingVideo;
 }
 function renderPack() {
   selected.clear(); $('sticker-grid').replaceChildren();
@@ -94,15 +96,15 @@ function renderJob(job) {
   if (!job) return;
   jobRunning = job.status === 'running';
   $('job-panel').hidden = false;
-  $('job-title').textContent = jobRunning ? 'Bringing your stickers into WhatsApp…' : job.status === 'completed' ? 'Stickers sent to your own chat' : job.processed < job.total ? 'Batch stopped' : 'Batch finished with a problem';
+  $('job-title').textContent = jobRunning ? (job.source === 'video' ? 'Creating your sound sticker…' : 'Bringing your stickers into WhatsApp…') : job.status === 'completed' ? (job.source === 'video' ? 'Sound sticker sent to your own chat' : 'Stickers sent to your own chat') : job.processed < job.total ? 'Batch stopped' : 'Finished with a problem';
   $('job-progress').max = job.total; $('job-progress').value = job.processed;
-  const stages = { download: 'Downloading from Telegram', convert: 'Preparing sticker', send: 'Sending to WhatsApp', pause: 'Pausing briefly' };
+  const stages = { download: 'Downloading from Telegram', convert: job.source === 'video' ? 'Preparing animation and sound' : 'Preparing sticker', send: 'Sending to WhatsApp', pause: 'Pausing briefly' };
   if (job.stage === 'send') stages.send = { prepare: 'Preparing WhatsApp delivery', upload: 'Uploading to WhatsApp', delivery: 'Delivering to your own chat' }[job.sendPhase] || stages.send;
   const elapsed = Math.max(0, Math.round(((job.finishedAt || Date.now()) - (job.startedAt || Date.now())) / 1000));
   const stepElapsed = Math.max(0, Math.round((Date.now() - (job.stageStartedAt || Date.now())) / 1000));
   $('job-detail').textContent = jobRunning
     ? `${job.sent} of ${job.total} sent · Sticker ${job.currentIndex}/${job.total}: ${stages[job.stage] || 'Working'} (${stepElapsed}s) · Total ${elapsed}s`
-    : `${job.sent} of ${job.total} sent in ${elapsed}s.${job.processed < job.total ? ` ${job.total - job.processed} not attempted.` : ''} Open the linked account’s own chat to check them.`;
+    : `${job.sent} of ${job.total} sent in ${elapsed}s.${job.processed < job.total ? ` ${job.total - job.processed} not attempted.` : ''} ${job.source === 'video' && job.sent ? 'Open your own chat and tap the sticker’s speaker icon to play the sound.' : 'Open the linked account’s own chat to check them.'}`;
   $('job-errors').replaceChildren();
   for (const error of job.errors) { const li = document.createElement('li'); li.textContent = error.message; $('job-errors').append(li); }
   if (!jobRunning) { selected.clear(); for (const check of $('sticker-grid').querySelectorAll('input')) check.checked = false; }
@@ -114,6 +116,56 @@ $('send-selected').addEventListener('click', async () => {
   try { renderJob(await request('/api/send', 'POST', { packId: pack.id, ids: [...selected] })); }
   catch (error) { showPackError(error.message); }
   finally { sending = false; updateSelection(); }
+});
+
+function showVideoError(message) { $('video-error').textContent = message; $('video-error').hidden = !message; }
+$('video-file').addEventListener('change', () => {
+  showVideoError('');
+  videoFile = null;
+  if (videoURL) URL.revokeObjectURL(videoURL);
+  $('video-preview').pause(); $('video-preview').removeAttribute('src'); $('video-preview').load();
+  $('video-preview').hidden = true; $('video-placeholder').hidden = false;
+  const file = $('video-file').files[0];
+  if (file) {
+    if (!file.size || file.size > 60 * 1024 * 1024) showVideoError('Choose a video smaller than 60 MB.');
+    else if (!file.type.startsWith('video/') && !/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(file.name)) showVideoError('Choose a video with audio.');
+    else {
+      videoFile = file; videoURL = URL.createObjectURL(file);
+      $('video-preview').src = videoURL; $('video-preview').hidden = false; $('video-placeholder').hidden = true;
+      $('video-file-info').textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
+    }
+  }
+  $('preview-clip').disabled = !videoFile;
+  updateSelection();
+});
+$('video-preview').addEventListener('loadedmetadata', () => {
+  const duration = $('video-preview').duration;
+  if (Number.isFinite(duration)) {
+    $('video-start').value = '0'; $('video-start').max = String(Math.max(0, duration - 0.3));
+    $('video-duration').value = String(Math.min(5, Math.floor(duration * 10) / 10));
+  }
+});
+$('video-preview').addEventListener('error', () => { if (videoFile) $('video-file-info').textContent = 'Browser preview unavailable. The server can still try this video.'; });
+$('preview-clip').addEventListener('click', async () => {
+  $('video-preview').currentTime = Number($('video-start').value);
+  try { await $('video-preview').play(); } catch { showVideoError('This browser cannot preview the video. You can still try creating the sticker.'); }
+});
+$('video-preview').addEventListener('timeupdate', () => {
+  if ($('video-preview').currentTime >= Number($('video-start').value) + Number($('video-duration').value)) $('video-preview').pause();
+});
+$('video-form').addEventListener('submit', async (event) => {
+  event.preventDefault(); if (!videoFile || uploadingVideo || jobRunning || !connected) return;
+  showVideoError(''); uploadingVideo = true; updateSelection();
+  $('video-upload-status').hidden = false; $('video-upload-status').textContent = 'Uploading your video to the local studio…';
+  $('send-video').textContent = 'Preparing…';
+  try {
+    const params = new URLSearchParams({ start: $('video-start').value, duration: $('video-duration').value, fit: $('video-fit').value });
+    const response = await fetch(`/api/video/upload?${params}`, { method: 'POST', headers: { 'X-Sticker-Studio': '1', 'Content-Type': 'application/octet-stream' }, body: videoFile });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not start the sound sticker.');
+    renderJob(data); $('job-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (error) { showVideoError(error.message); try { renderJob(await request('/api/send/status')); } catch { /* The server may be unavailable. */ } }
+  finally { uploadingVideo = false; $('video-upload-status').hidden = true; $('send-video').textContent = 'Create & send sound sticker'; updateSelection(); }
 });
 async function poll() {
   try { render(await request('/api/status')); }
