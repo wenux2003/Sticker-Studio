@@ -1,0 +1,34 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { WhatsAppConnection } from './whatsapp.mjs';
+
+export function createServer(gateway = new WhatsAppConnection()) {
+  return http.createServer(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'");
+    const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host || '')) return json(403, { error: 'Open this app using http://127.0.0.1:3210.' });
+    if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'Cross-origin requests are blocked.' });
+    try {
+      const url = new URL(req.url, `http://${req.headers.host}`);
+      if (req.method === 'GET' && url.pathname === '/api/status') return json(200, gateway.state);
+      if (req.method === 'POST') {
+        if (req.headers['x-sticker-studio'] !== '1') return json(403, { error: 'Open the app to manage this session.' });
+        if (url.pathname === '/api/connect') { await gateway.connect(); return json(200, gateway.state); }
+        if (url.pathname === '/api/reset') { await gateway.reset(); return json(200, gateway.state); }
+        return json(404, { error: 'Unknown action.' });
+      }
+      const files = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+      if (req.method !== 'GET' || !files[url.pathname]) return json(404, { error: 'Not found.' });
+      const [name, type] = files[url.pathname];
+      const content = await readFile(new URL(`./public/${name}`, import.meta.url));
+      res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` }); res.end(content);
+    } catch { json(500, { error: 'The request failed. Please try again.' }); }
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  createServer().listen(3210, '127.0.0.1', () => console.log('Sticker Studio: http://127.0.0.1:3210'));
+}

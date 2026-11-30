@@ -1,0 +1,61 @@
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+export class WhatsAppConnection {
+  state = { status: 'disconnected', qr: null, number: null, error: null };
+  socket = null;
+  generation = 0;
+
+  async connect() {
+    if (['connecting', 'waiting-for-scan', 'connected'].includes(this.state.status)) return;
+    const generation = ++this.generation;
+    this.state = { status: 'connecting', qr: null, number: null, error: null };
+    try {
+      const [{ default: makeWASocket, useMultiFileAuthState, DisconnectReason, jidNormalizedUser }, { default: pino }, { default: QRCode }] = await Promise.all([
+        import('baileys'), import('pino'), import('qrcode')
+      ]);
+      await mkdir(new URL('./data/auth/', import.meta.url), { recursive: true });
+      const { state, saveCreds } = await useMultiFileAuthState(fileURLToPath(new URL('./data/auth/', import.meta.url)));
+      if (generation !== this.generation) return;
+      const socket = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), syncFullHistory: false, markOnlineOnConnect: false });
+      this.socket = socket;
+      socket.ev.on('creds.update', saveCreds);
+      socket.ev.on('connection.update', async ({ qr, connection, lastDisconnect }) => {
+        if (generation !== this.generation) return;
+        try {
+          if (qr) {
+            const image = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
+            if (generation === this.generation) this.state = { status: 'waiting-for-scan', qr: image, number: null, error: null };
+          }
+          if (connection === 'open') {
+            const jid = jidNormalizedUser(socket.user?.id || '');
+            this.state = { status: 'connected', qr: null, number: jid.split('@')[0], error: null };
+          }
+          if (connection === 'close') {
+            const code = lastDisconnect?.error?.output?.statusCode;
+            this.socket = null;
+            this.state = { status: 'disconnected', qr: null, number: null, error: code === DisconnectReason.loggedOut ? 'Session logged out. Unlink the device on your phone, then reset this session.' : 'Connection closed. Try connecting again.' };
+            if (code === DisconnectReason.restartRequired) await this.connect();
+          }
+        } catch {
+          this.state = { status: 'disconnected', qr: null, number: null, error: 'Could not establish the WhatsApp connection. Try again.' };
+        }
+      });
+    } catch (error) {
+      this.state = { status: 'disconnected', qr: null, number: null, error: error.code === 'ERR_MODULE_NOT_FOUND' ? 'Dependencies are missing. Run npm.cmd install first.' : 'Could not start WhatsApp. Check your network and try again.' };
+    }
+  }
+
+  async reset() {
+    ++this.generation;
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) {
+      try { await socket.logout(); } catch { socket.end(undefined); }
+    }
+    // This fixed workspace-local directory holds only this app's WhatsApp keys.
+    const { rm } = await import('node:fs/promises');
+    await rm(new URL('./data/auth/', import.meta.url), { recursive: true, force: true });
+    this.state = { status: 'disconnected', qr: null, number: null, error: null };
+  }
+}

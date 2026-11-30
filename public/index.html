@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sticker Studio · Connection test</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+  <header><a class="brand" href="/">✳ Sticker Studio</a><span class="badge">LOCAL PROTOTYPE</span></header>
+  <main>
+    <section class="intro"><p class="eyebrow">YOUR STICKERS. YOUR CHAT.</p><h1>A little more<br>personality.</h1><p class="lead">Bring Telegram stickers and your favorite video moments into WhatsApp.</p><div class="scope"><span>Telegram packs</span><span>Videos with sound</span></div></section>
+    <section class="panel" aria-labelledby="connect-title">
+      <div class="panel-heading"><span class="step">01 / CONNECT</span><span id="status" class="status">Disconnected</span></div>
+      <h2 id="connect-title">Link your spare account</h2><p>Use the WhatsApp account registered to your spare number. The number must already have an active WhatsApp account.</p>
+      <div id="qr-area" class="qr-area"><div id="placeholder"><span class="qr-symbol">▦</span><p>Your linking QR code appears here.</p></div><img id="qr" alt="WhatsApp linked-device pairing QR code" hidden><p id="connected" hidden></p></div>
+      <p id="error" class="error" role="alert" hidden></p>
+      <button id="connect" class="primary">Generate QR code</button>
+      <ol><li>Keep this page open on your computer.</li><li>On your iPhone, open the spare WhatsApp account.</li><li>Go to <strong>Settings → Linked Devices → Link a Device</strong> and scan.</li></ol>
+      <button id="reset" class="text-button">Unlink and clear local session</button><p class="small">This prototype only links the account. It does not send messages.</p>
+    </section>
+    <aside><strong>Next: prove sound-sticker support</strong><p>Telegram conversion is the planned first feature. Native video stickers with audio still need a successful device test; this prototype does not claim audio support.</p></aside>
+  </main><footer>Runs on this computer · Session keys stay in the local data folder</footer><script src="/app.js" type="module"></script>
+</body></html>
