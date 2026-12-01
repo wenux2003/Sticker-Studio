@@ -38,7 +38,8 @@ export class SendQueue {
       job.durationMs = media.durationMs;
       job.qualityNote = media.qualityNote || '';
       job.sizeStats = media.sizeStats;
-      await this.step(job, 'send', timings, () => this.gateway.sendSoundStickerToSelf(media, account, (phase) => { job.sendPhase = phase; job.sendPhaseStartedAt = Date.now(); }));
+      const progress = (phase) => { job.sendPhase = phase; job.sendPhaseStartedAt = Date.now(); };
+      await this.step(job, 'send', timings, () => media.audio ? this.gateway.sendSoundStickerToSelf(media, account, progress) : this.gateway.sendStickerToSelf(media.sticker, account, false, progress));
       job.sent = 1;
       job.results.push({ status: 'sent', timings });
       this.finish(job, 'completed');

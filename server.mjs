@@ -1,5 +1,7 @@
 import http from 'node:http';
-import { readFile, access, rm } from 'node:fs/promises';
+import { readFile, access, rm, mkdir, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { composeSticker } from './composition.mjs';
 import { fileURLToPath } from 'node:url';
 import { WhatsAppConnection } from './whatsapp.mjs';
 import { Telegram, AppError } from './telegram.mjs';
@@ -46,6 +48,35 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
       }
       if (req.method === 'POST') {
         if (req.headers['x-sticker-studio'] !== '1') return json(403, { error: 'Open the app to manage this session.' });
+        if (url.pathname === '/api/compose') {
+          queue.assertAvailable(); queue.uploading = true;
+          const files = []; let handedOff = false;
+          try {
+            const chunks = []; let size = 0;
+            for await (const chunk of req) { size += chunk.length; if (size > 60 * 1024 * 1024) throw new AppError('Attachments must total less than 60 MB.', 413); chunks.push(chunk); }
+            const form = await new Response(Buffer.concat(chunks), { headers: { 'Content-Type': req.headers['content-type'] || '' } }).formData();
+            const settings = videoSettings({ duration: form.get('duration') || 5, compression: form.get('compression') || 'smaller' });
+            const audio = form.get('audio'), photo = form.get('photo');
+            let source, kind = 'static';
+            if (form.get('packId')) {
+              if (!audio?.size) throw new AppError('Attach audio to the selected Telegram sticker.');
+              const selected = telegram.sticker(form.get('packId'), form.get('stickerId')); kind = selected.kind; source = await telegram.download(selected.fileId);
+            } else {
+              if (!photo?.size) throw new AppError('Choose a photo.');
+              source = Buffer.from(await photo.arrayBuffer());
+            }
+            await mkdir(new URL('./data/uploads/', import.meta.url), { recursive: true });
+            const save = async (buffer) => { const file = fileURLToPath(new URL(`./data/uploads/${randomUUID()}.attachment`, import.meta.url)); files.push(file); await writeFile(file, buffer); return file; };
+            const sourcePath = await save(source);
+            const audioPath = audio?.size ? await save(Buffer.from(await audio.arrayBuffer())) : null;
+            queue.uploading = false;
+            const job = queue.startVideo(sourcePath, settings, async () => {
+              try { return await composeSticker(source, kind, audioPath, settings); }
+              finally { for (const file of files) await rm(file, { force: true }); }
+            });
+            job.source = 'composition'; handedOff = true; return json(202, job);
+          } finally { queue.uploading = false; if (!handedOff) for (const file of files) await rm(file, { force: true }); }
+        }
         if (url.pathname === '/api/video/upload') {
           const settings = videoSettings(Object.fromEntries(url.searchParams));
           queue.assertAvailable();

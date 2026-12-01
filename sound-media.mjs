@@ -15,7 +15,7 @@ export function videoSettings(input) {
   return { start, duration, fit, compression };
 }
 
-export async function convertSoundVideo(inputPath, inputSettings) {
+export async function convertSoundVideo(inputPath, inputSettings, visualOptions = {}) {
   const { start, duration, fit, compression } = videoSettings(inputSettings);
   const mode = COMPRESSION_MODES[compression];
   const root = fileURLToPath(new URL('./data/tmp/', import.meta.url));
@@ -30,8 +30,9 @@ export async function convertSoundVideo(inputPath, inputSettings) {
   };
   try {
     const pcm = path.join(scratch, 'audio.wav'), visual = path.join(scratch, 'visual.webp'), audioPath = path.join(scratch, 'audio.ogg'), budgetAudio = path.join(scratch, 'budget.ogg');
-    const clip = ['-ss', String(start), '-threads', '2', '-protocol_whitelist', 'file,pipe', '-i', inputPath, '-t', String(duration)];
-    await run([...clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', pcm], 'This video has no usable audio at that time. Choose a video with sound.');
+    const clip = visualOptions.inputArgs || ['-ss', String(start), '-threads', '2', '-protocol_whitelist', 'file,pipe', '-i', inputPath, '-t', String(duration)];
+    const audioClip = visualOptions.audioPath ? ['-protocol_whitelist', 'file,pipe', '-i', visualOptions.audioPath, '-t', String(duration)] : clip;
+    await run([...audioClip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', pcm], 'This source has no usable audio. Choose an audio file with sound.');
     const encodeAudio = (seconds, output) => run(['-i', pcm, '-af', 'apad', '-t', String(seconds), '-c:a', 'libopus', '-b:a', `${mode.audioKbps}k`, '-vbr', 'constrained', '-ar', '48000', '-ac', '1', output], 'Could not prepare the video sound.');
     // Reserve measured sound bytes first, plus room for timing/codec overhead.
     await encodeAudio(duration, budgetAudio);
