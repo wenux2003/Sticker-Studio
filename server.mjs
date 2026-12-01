@@ -7,6 +7,7 @@ import { SendQueue } from './jobs.mjs';
 import { stickerPreview } from './media.mjs';
 import { saveVideoUpload } from './video-upload.mjs';
 import { videoSettings } from './sound-media.mjs';
+import { listenLocal } from './local-server.mjs';
 
 async function readJson(req) {
   let size = 0; const chunks = [];
@@ -85,8 +86,12 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const gateway = new WhatsAppConnection();
   const server = createServer(gateway);
-  server.listen(3210, '127.0.0.1', async () => {
-    console.log('Sticker Studio: http://127.0.0.1:3210');
+  try {
+    const url = await listenLocal(server);
+    console.log(`Sticker Studio: ${url}`);
     try { await access(new URL('./data/auth/creds.json', import.meta.url)); await gateway.connect(); } catch { /* First run: connect from the page. */ }
-  });
+  } catch (error) {
+    console.error(error.code === 'EADDRINUSE' ? 'Sticker Studio may already be running. Open http://127.0.0.1:3210 or stop the existing server before starting another.' : 'Could not open a local port. Check Windows firewall or application permissions.');
+    process.exitCode = 1;
+  }
 }

@@ -13,6 +13,8 @@ npm.cmd start
 
 Open http://127.0.0.1:3210 on your computer. Register the spare number in WhatsApp first; an unused SIM alone cannot scan a linked-device QR. In that account on iPhone, use Settings > Linked Devices > Link a Device. No phone number or credentials need to be pasted into chat.
 
+Run the start command from this project's folder and leave that terminal open. If Windows blocks port 3210, startup automatically chooses an available loopback port. Open the exact `Sticker Studio: http://127.0.0.1:...` URL printed in the terminal; it may change after a restart. If port 3210 is occupied, startup reports that an instance may already be running instead of starting a duplicate WhatsApp session.
+
 Auth keys live in `data/auth/`, excluded from Git. Treat them like account credentials. The server binds to loopback and rejects foreign Host/Origin headers. This is a local tool, not a deployment-ready public service.
 
 If the connection closes before a QR appears, the server needs outbound HTTPS/WebSocket access to `web.whatsapp.com`. A network-restricted agent sandbox can serve the local page while blocking the WhatsApp connection. Run `npm.cmd start` in your regular VS Code terminal, or launch the server with approved network access. Stop the previous server with Ctrl+C before restarting it.
