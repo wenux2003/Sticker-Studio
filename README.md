@@ -51,6 +51,8 @@ The interface defaults to Video with Audio, with Telegram Stickers alongside it 
 
 ## Video with Audio
 
+The compact interface includes draggable start/end trim sliders synchronized with numeric clip controls, persistent light/dark themes, animated loading indicators, and reduced-motion support. The Photos tab sends an image alone as a branded static sticker or combines it with an uploaded audio file as a native sound sticker. Telegram packs include an attachment section: select exactly one sticker, choose audio, and send it as a sound sticker. Animated Telegram sources loop to the selected audio length. Attachment jobs share the existing self-chat queue and local cleanup; total multipart uploads are capped at 60 MB.
+
 Choose an MP4, MOV, or WebM video with original sound (up to 60 MB), choose a start time and a 0.3–10 second clip, and choose whole-frame containment or center crop. Preview the clip, then click Create & send sound sticker. The backend prepares branded animated WebP and duration-matched Ogg/Opus audio and sends one native sticker message with embedded audio. No separate voice note is sent. The shared queue prevents Telegram and video jobs from overlapping; uploaded source files and temporary conversion files are removed when the job finishes.
 
 Clip controls limit the requested length to the available source duration. If a busy clip is too large, the encoder progressively reduces frame rate, quality, and visual detail while retaining a 512×512 canvas and the full requested section. Audio remains aligned to the encoded animation. The result reports when detail was reduced; choosing a shorter section can preserve more detail. Size checks include the custom sticker metadata.

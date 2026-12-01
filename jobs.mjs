@@ -36,6 +36,7 @@ export class SendQueue {
     try {
       const media = await this.step(job, 'convert', timings, () => convert(inputPath, settings));
       job.durationMs = media.durationMs;
+      job.hasAudio = Boolean(media.audio);
       job.qualityNote = media.qualityNote || '';
       job.sizeStats = media.sizeStats;
       const progress = (phase) => { job.sendPhase = phase; job.sendPhaseStartedAt = Date.now(); };
@@ -44,7 +45,7 @@ export class SendQueue {
       job.results.push({ status: 'sent', timings });
       this.finish(job, 'completed');
     } catch (error) {
-      job.errors.push({ stage: job.stage, message: error instanceof AppError ? error.message : job.stage === 'convert' ? 'Could not prepare this video. Try a short MP4 or MOV with sound.' : 'Sound sticker delivery failed. Check your own chat before retrying.' });
+      job.errors.push({ stage: job.stage, message: error instanceof AppError ? error.message : job.stage === 'convert' ? 'Could not prepare this media. Check the selected video, photo, or audio file.' : 'Sticker delivery failed. Check your own chat before retrying.' });
       job.results.push({ status: 'failed', timings });
       this.finish(job, 'failed');
     } finally {
