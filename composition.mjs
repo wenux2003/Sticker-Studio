@@ -7,7 +7,7 @@ import { convertSoundVideo } from './sound-media.mjs';
 
 export async function composeSticker(source, kind, audioPath, settings) {
   const sticker = await convertSticker(source, kind);
-  if (!audioPath) return { sticker, audio: null, durationMs: 0 };
+  if (!audioPath) return { sticker, audio: null, animated: kind !== 'static', durationMs: 0 };
   const root = fileURLToPath(new URL('./data/tmp/', import.meta.url));
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(path.join(root, 'compose-'));

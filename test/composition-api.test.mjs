@@ -18,4 +18,14 @@ test('multipart photo form reaches the shared queue and sends a branded static s
   while (queue.job.status === 'running') await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(queue.job.status, 'completed'); assert.equal(queue.job.hasAudio, false);
   assert.equal((await sharp(sent).metadata()).width, 512);
+  const telegram = { sticker: () => ({ kind: 'static', fileId: 'source' }), download: async () => photo };
+  const telegramQueue = new SendQueue(telegram, gateway);
+  const telegramServer = createServer(gateway, telegram, telegramQueue);
+  await new Promise((resolve) => telegramServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => { telegramServer.close(resolve); telegramServer.closeAllConnections(); }));
+  const withoutAudio = new FormData(); withoutAudio.set('packId', 'pack'); withoutAudio.set('stickerId', 'sticker');
+  const silentResponse = await fetch(`http://127.0.0.1:${telegramServer.address().port}/api/compose`, { method: 'POST', headers: { 'X-Sticker-Studio': '1' }, body: withoutAudio });
+  assert.equal(silentResponse.status, 202);
+  while (telegramQueue.job.status === 'running') await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(telegramQueue.job.status, 'completed'); assert.equal(telegramQueue.job.hasAudio, false);
 });

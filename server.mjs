@@ -59,7 +59,6 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
             const audio = form.get('audio'), photo = form.get('photo');
             let source, kind = 'static';
             if (form.get('packId')) {
-              if (!audio?.size) throw new AppError('Attach audio to the selected Telegram sticker.');
               const selected = telegram.sticker(form.get('packId'), form.get('stickerId')); kind = selected.kind; source = await telegram.download(selected.fileId);
             } else {
               if (!photo?.size) throw new AppError('Choose a photo.');
