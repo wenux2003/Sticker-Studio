@@ -6,6 +6,7 @@ import { AppError } from './telegram.mjs';
 import { runFfmpeg } from './media.mjs';
 import { addStickerMetadata } from './sticker-metadata.mjs';
 import { COMPRESSION_MODES, fitToBudget } from './compression-engine.mjs';
+import { encodeFullFrames } from './full-frame-webp.mjs';
 
 export function videoSettings(input) {
   const start = Number(input.start ?? 0), duration = Number(input.duration ?? 5), fit = input.fit ?? 'contain', compression = input.compression ?? 'smaller';
@@ -36,12 +37,14 @@ export async function convertSoundVideo(inputPath, inputSettings) {
     await encodeAudio(duration, budgetAudio);
     const audioReserve = (await stat(budgetAudio)).size + 1024;
     const visualBudget = Math.min(500 * 1024, mode.targetBytes - audioReserve);
+    let attempt = 0;
     const fitted = await fitToBudget(visualBudget, async (profile) => {
       const { fps, quality, detail } = profile;
       const framing = fit === 'cover' ? 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512' : 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000';
       const simplify = detail < 512 ? `,scale=${detail}:${detail}:flags=area,scale=512:512:flags=bilinear` : '';
-      await run([...clip, '-an', '-vf', `fps=${fps},${framing}${simplify},format=bgra`, '-c:v', 'libwebp_anim', '-compression_level', '3', '-q:v', String(quality), '-loop', '0', visual], 'Could not read this video. Try an MP4 or MOV clip.');
-      return addStickerMetadata(await readFile(visual));
+      const animation = await encodeFullFrames({ run: (args) => run(args, 'Could not read this video. Try an MP4 or MOV clip.'), inputArgs: clip,
+        filter: `fps=${fps},${framing}${simplify},format=bgra`, fps, quality, directory: path.join(scratch, `frames-${attempt++}`) });
+      return addStickerMetadata(animation);
     });
     if (!fitted) throw new AppError('This clip could not meet the selected size. Choose Balanced or a shorter section.');
     const { buffer: sticker, profile: encoding } = fitted;

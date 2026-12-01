@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { AppError } from './telegram.mjs';
 import { addStickerMetadata } from './sticker-metadata.mjs';
 import { createHash } from 'node:crypto';
+import { encodeFullFrames } from './full-frame-webp.mjs';
 
 const convertedCache = new Map();
 let cachedBytes = 0;
@@ -89,13 +90,14 @@ async function encodeSticker(source, kind, emoji) {
     const input = path.join(scratch, kind === 'vector' ? 'input.rgba' : 'input.webm');
     if (kind === 'vector') await vectorFrames(source, input, deadline);
     else await writeFile(input, source);
-    const output = path.join(scratch, 'output.webp');
     const sourceArgs = kind === 'vector' ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', '512x512', '-framerate', '15'] : ['-c:v', 'libvpx-vp9'];
+    let attempt = 0;
     for (const [fps, quality] of [[15, 75], [12, 55], [10, 35], [8, 20]]) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new AppError('Animation conversion reached its 45-second limit. Try another sticker.');
-      await runFfmpeg([...sourceArgs, '-i', input, '-t', '10', '-an', '-vf', `fps=${fps},scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=bgra`, '-c:v', 'libwebp_anim', '-compression_level', '3', '-q:v', String(quality), '-loop', '0', output], remaining);
-      const buffer = await addStickerMetadata(await readFile(output), emoji);
+      const animation = await encodeFullFrames({ run: (args) => runFfmpeg(args, remaining), inputArgs: [...sourceArgs, '-i', input, '-t', '10'],
+        filter: `fps=${fps},scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=bgra`, fps, quality, directory: path.join(scratch, `frames-${attempt++}`) });
+      const buffer = await addStickerMetadata(animation, emoji);
       if (buffer.length <= 500 * 1024) return buffer;
     }
     throw new AppError('Animation is too complex for WhatsApp’s file-size limit.');

@@ -26,6 +26,7 @@ test('sound video conversion retains branding, animation, and duration-matched O
     const output = await convertSoundVideo(video, { start: 0.4, duration: 1.2, fit: 'contain' });
     const image = new WebP.Image(); await image.load(output.sticker);
     assert.equal(image.width, 512); assert.equal(image.height, 512); assert.ok(image.frames.length > 1);
+    assert.ok(image.frames.every((frame) => frame.width === 512 && frame.height === 512 && frame.x === 0 && frame.y === 0 && !frame.blend && frame.dispose));
     const offset = image.exif.readUInt32LE(18), size = image.exif.readUInt32LE(14);
     const metadata = JSON.parse(image.exif.subarray(offset, offset + size).toString('utf8'));
     assert.equal(metadata['sticker-pack-name'], 'ῳɛŋųҳ'); assert.equal(metadata['sticker-pack-publisher'], 'ֆȶɨƈӄɛʀ ֆȶʊɖɨօ');
