@@ -7,6 +7,14 @@ import { Agent } from 'node:https';
 // Use IPv4 for media hosts: dual-stack connections can stall on this machine.
 const mediaAgent = new Agent({ keepAlive: true, family: 4 });
 
+export async function resolveWebVersion(lookup) {
+  try {
+    const result = await lookup({ signal: AbortSignal.timeout(8000) });
+    if (result.isLatest && Array.isArray(result.version) && result.version.length === 3 && result.version.every((n) => Number.isSafeInteger(n) && n >= 0)) return result.version;
+  } catch { /* Preserve the library default when the version endpoint is offline. */ }
+  return undefined;
+}
+
 export function sendErrorMessage(error) {
   const code = error?.data?.code || error?.cause?.code || error?.code;
   if (['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'EAI_AGAIN', 'ENOTFOUND'].includes(code) || /timeout|timed out/i.test(error?.message || '')) return 'WhatsApp upload or delivery timed out. Check your own chat before trying again.';
@@ -17,6 +25,7 @@ export function sendErrorMessage(error) {
 
 export function connectionErrorMessage(error, loggedOut = false) {
   if (loggedOut) return 'Session logged out. Unlink the device on your phone, then reset this session.';
+  if (error?.output?.statusCode === 405) return 'WhatsApp rejected the web-client version. Check your internet connection and try again so the app can refresh it. Your saved session has been kept.';
   const networkCode = error?.data?.code || error?.cause?.code || error?.code;
   if (['EACCES', 'EPERM'].includes(networkCode)) {
     return 'Network access to WhatsApp is blocked. Run npm.cmd start in your regular VS Code terminal, then generate a new QR code.';
@@ -39,11 +48,12 @@ export class WhatsAppConnection {
     const generation = ++this.generation;
     this.state = { status: 'connecting', qr: null, number: null, error: null };
     try {
-      const [{ default: makeWASocket, useMultiFileAuthState, DisconnectReason, jidNormalizedUser }, { default: pino }, { default: QRCode }] = await Promise.all([
+      const [{ default: makeWASocket, useMultiFileAuthState, DisconnectReason, jidNormalizedUser, fetchLatestWaWebVersion }, { default: pino }, { default: QRCode }] = await Promise.all([
         import('baileys'), import('pino'), import('qrcode')
       ]);
       await mkdir(new URL('./data/auth/', import.meta.url), { recursive: true });
       const { state, saveCreds } = await useMultiFileAuthState(fileURLToPath(new URL('./data/auth/', import.meta.url)));
+      const version = await resolveWebVersion(fetchLatestWaWebVersion);
       if (generation !== this.generation) return;
       const logger = pino({ level: 'warn' }, { write: (line) => {
         // Retain only a safe classification, never URLs, session keys or raw traces.
@@ -55,7 +65,7 @@ export class WhatsAppConnection {
           }
         } catch { /* Ignore library diagnostics that are not structured JSON. */ }
       } });
-      const socket = makeWASocket({ auth: state, logger, syncFullHistory: false, markOnlineOnConnect: false, defaultQueryTimeoutMs: 20000, fetchAgent: mediaAgent });
+      const socket = makeWASocket({ auth: state, ...(version ? { version } : {}), logger, syncFullHistory: false, markOnlineOnConnect: false, defaultQueryTimeoutMs: 20000, fetchAgent: mediaAgent });
       this.socket = socket;
       socket.ev.on('creds.update', saveCreds);
       socket.ev.on('connection.update', async ({ qr, connection, lastDisconnect }) => {

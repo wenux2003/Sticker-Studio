@@ -19,6 +19,8 @@ Auth keys live in `data/auth/`, excluded from Git. Treat them like account crede
 
 If the connection closes before a QR appears, the server needs outbound HTTPS/WebSocket access to `web.whatsapp.com`. A network-restricted agent sandbox can serve the local page while blocking the WhatsApp connection. Run `npm.cmd start` in your regular VS Code terminal, or launch the server with approved network access. Stop the previous server with Ctrl+C before restarting it.
 
+Before opening a WhatsApp socket, the app checks the current web-client version directly from WhatsApp with an eight-second lookup limit. This addresses server rejection (405) when the library's bundled version becomes outdated. If the lookup is unavailable, the library default is retained; a subsequent version rejection is explained without deleting saved credentials.
+
 ## Agreed feature scope
 
 - Telegram sticker-pack URL to WhatsApp stickers: static, video and TGS vector conversion.
