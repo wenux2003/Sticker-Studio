@@ -106,6 +106,8 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
         return json(404, { error: 'Unknown action.' });
       }
       const files = { '/enhancements.js': ['enhancements.js', 'text/javascript'], '/compact.css': ['compact.css', 'text/css'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/video-settings.js': ['video-settings.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/video.css': ['video.css', 'text/css'] };
+      files['/timeline.js'] = ['timeline.js', 'text/javascript'];
+      files['/timeline.css'] = ['timeline.css', 'text/css'];
       if (req.method !== 'GET' || !files[url.pathname]) return json(404, { error: 'Not found.' });
       const [name, type] = files[url.pathname];
       const content = await readFile(new URL(`./public/${name}`, import.meta.url));
