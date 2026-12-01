@@ -75,7 +75,7 @@ async function encodeSticker(source, kind, emoji) {
   const { default: sharp } = await import('sharp');
   if (kind === 'static') {
     for (const quality of [90, 75, 60, 40, 20]) {
-      const encoded = await sharp(source, { limitInputPixels: 2048 * 2048 }).rotate().resize(512, 512, { fit: 'contain', background: '#00000000' }).webp({ quality }).toBuffer();
+      const encoded = await sharp(source, { limitInputPixels: 40 * 1024 * 1024 }).rotate().resize(512, 512, { fit: 'contain', background: '#00000000' }).webp({ quality }).toBuffer();
       const output = await addStickerMetadata(encoded, emoji);
       if (output.length <= 100 * 1024) return output;
     }

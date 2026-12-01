@@ -29,7 +29,7 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
   return http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'");
     const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host || '')) return json(403, { error: 'Open this app using http://127.0.0.1:3210.' });
     if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'Cross-origin requests are blocked.' });
@@ -105,7 +105,7 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
         }
         return json(404, { error: 'Unknown action.' });
       }
-      const files = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/video-settings.js': ['video-settings.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/video.css': ['video.css', 'text/css'] };
+      const files = { '/enhancements.js': ['enhancements.js', 'text/javascript'], '/compact.css': ['compact.css', 'text/css'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/video-settings.js': ['video-settings.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/video.css': ['video.css', 'text/css'] };
       if (req.method !== 'GET' || !files[url.pathname]) return json(404, { error: 'Not found.' });
       const [name, type] = files[url.pathname];
       const content = await readFile(new URL(`./public/${name}`, import.meta.url));

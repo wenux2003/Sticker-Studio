@@ -62,6 +62,7 @@ function updateSelection() {
   $('send-video').disabled = !connected || !videoFile || sending || jobRunning || uploadingVideo;
 }
 function renderPack() {
+  $('pack-results').dataset.packId = pack.id;
   selected.clear(); $('sticker-grid').replaceChildren();
   $('pack-title').textContent = pack.title;
   $('pack-count').textContent = `${pack.stickers.length} stickers · Choose up to 30`;
@@ -96,6 +97,7 @@ $('select-all').addEventListener('click', () => {
 $('clear-selection').addEventListener('click', () => { selected.clear(); for (const check of $('sticker-grid').querySelectorAll('input')) check.checked = false; updateSelection(); });
 function renderJob(job) {
   if (!job) return;
+  window.dispatchEvent(new CustomEvent('studio-progress', { detail: job }));
   jobRunning = job.status === 'running';
   $('job-panel').hidden = false;
   $('job-title').textContent = jobRunning ? (job.source === 'video' ? 'Creating your sound sticker…' : 'Bringing your stickers into WhatsApp…') : job.status === 'completed' ? (job.source === 'video' ? 'Sound sticker sent to your own chat' : 'Stickers sent to your own chat') : job.processed < job.total ? 'Batch stopped' : 'Finished with a problem';
@@ -189,6 +191,7 @@ async function poll() {
   catch { $('status').textContent = 'Server unavailable'; connected = false; updateSelection(); }
   if (jobRunning) { try { renderJob(await request('/api/send/status')); } catch { $('job-detail').textContent = 'Cannot check progress. Check your WhatsApp chat before retrying.'; } }
 }
+window.addEventListener('studio-job', (event) => renderJob(event.detail));
 await poll();
 checkBot();
 try { renderJob(await request('/api/send/status')); } catch { /* No active batch. */ }
