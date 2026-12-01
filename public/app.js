@@ -1,4 +1,5 @@
 import { clampVideoClip } from './video-settings.js';
+import { observeLivePreview, resetLivePreviews } from './live-previews.js';
 
 const $ = (id) => document.getElementById(id);
 let busy = false, connected = false, pack = null, sending = false, jobRunning = false;
@@ -62,6 +63,7 @@ function updateSelection() {
   $('send-video').disabled = !connected || !videoFile || sending || jobRunning || uploadingVideo;
 }
 function renderPack() {
+  resetLivePreviews();
   $('pack-results').dataset.packId = pack.id;
   selected.clear(); $('sticker-grid').replaceChildren();
   $('pack-title').textContent = pack.title;
@@ -75,11 +77,12 @@ function renderPack() {
       showPackError(''); updateSelection();
     });
     const img = document.createElement('img'); img.src = sticker.thumbnail; img.loading = 'lazy'; img.alt = sticker.emoji || 'Sticker preview';
-    img.addEventListener('error', () => { img.removeAttribute('src'); img.alt = `${sticker.emoji || 'Sticker'} · Preview unavailable`; }, { once: true });
+    img.addEventListener('error', () => { if (img.src.startsWith('blob:')) img.src = sticker.thumbnail; else { img.removeAttribute('src'); img.alt = `${sticker.emoji || 'Sticker'} · Preview unavailable`; } });
     const meta = document.createElement('div'); meta.className = 'sticker-meta';
     const emoji = document.createElement('span'); emoji.className = 'sticker-emoji'; emoji.textContent = sticker.emoji;
     const kind = document.createElement('span'); kind.textContent = { static: 'Static', video: 'Animated', vector: 'Vector' }[sticker.kind];
     meta.append(emoji, kind); card.append(check, img, meta); card.dataset.id = sticker.id; $('sticker-grid').append(card);
+    observeLivePreview(img, sticker);
   }
   $('empty-state').hidden = true; $('pack-results').hidden = false; updateSelection();
 }

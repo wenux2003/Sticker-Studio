@@ -8,7 +8,7 @@
     <section class="studio" aria-label="Sticker studio">
       <nav class="tabs" aria-label="Studio tools"><button id="video-tab" class="tab active" aria-pressed="true">Video with Audio <span class="tag">Ready</span></button><button id="telegram-tab" class="tab" aria-pressed="false">Telegram Stickers</button></nav>
       <div id="telegram-panel" class="workspace" hidden>
-        <div class="section-heading"><div><h2>Start with a sticker pack</h2><p>Paste a Telegram pack link to see what’s inside.</p></div><div class="bot-chip"><span id="bot-status">Checking Telegram bot…</span><button id="check-bot" class="text-button">Recheck</button></div></div>
+        <div class="section-heading"><div><h2>Start with a sticker pack</h2><p>Paste a pack link. Animated stickers play as they come into view.</p></div><div class="bot-chip"><span id="bot-status">Checking Telegram bot…</span><button id="check-bot" class="text-button">Recheck</button></div></div>
         <form id="pack-form"><label class="sr-only" for="pack-link">Telegram sticker-pack link</label><input id="pack-link" name="link" type="text" placeholder="https://t.me/addstickers/your_favorite_pack" autocomplete="off" required maxlength="250"><button id="load-pack" class="primary" type="submit">Preview pack</button></form>
         <p id="pack-error" class="error" role="alert" hidden></p>
         <div id="empty-state" class="empty-state"><span class="empty-icon">✳</span><h3>Your next favorites are waiting</h3><p>In Telegram, open a sticker pack, tap its menu, and choose <strong>Share</strong> or <strong>Copy Link</strong>. Paste that link above.</p><span class="format-note">Static · Video · Vector animation</span></div>
