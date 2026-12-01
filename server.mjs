@@ -10,6 +10,7 @@ import { stickerPreview } from './media.mjs';
 import { saveVideoUpload } from './video-upload.mjs';
 import { videoSettings } from './sound-media.mjs';
 import { listenLocal } from './local-server.mjs';
+import { AnimatedPreviews } from './animated-previews.mjs';
 
 async function readJson(req) {
   let size = 0; const chunks = [];
@@ -26,6 +27,7 @@ async function readJson(req) {
 }
 
 export function createServer(gateway = new WhatsAppConnection(), telegram = new Telegram(), queue = new SendQueue(telegram, gateway)) {
+  const animatedPreviews = new AnimatedPreviews(telegram);
   return http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -41,6 +43,10 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
       const preview = url.pathname.match(/^\/api\/telegram\/preview\/([a-f0-9-]+)\/([a-f0-9-]+)$/);
       if (req.method === 'GET' && preview) {
         const sticker = telegram.sticker(preview[1], preview[2]);
+        if (url.searchParams.get('animated') === '1' && sticker.kind !== 'static') {
+          const animation = await animatedPreviews.get(sticker);
+          res.writeHead(200, { 'Content-Type': 'image/webp' }); res.end(animation); return;
+        }
         const fileId = sticker.thumbnailId || (sticker.kind === 'static' ? sticker.fileId : null);
         if (!fileId) throw new AppError('No preview available.', 404);
         const image = await stickerPreview(await telegram.download(fileId));
@@ -107,6 +113,7 @@ export function createServer(gateway = new WhatsAppConnection(), telegram = new 
       const files = { '/enhancements.js': ['enhancements.js', 'text/javascript'], '/compact.css': ['compact.css', 'text/css'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/video-settings.js': ['video-settings.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/video.css': ['video.css', 'text/css'] };
       files['/timeline.js'] = ['timeline.js', 'text/javascript'];
       files['/timeline.css'] = ['timeline.css', 'text/css'];
+      files['/live-previews.js'] = ['live-previews.js', 'text/javascript'];
       if (req.method !== 'GET' || !files[url.pathname]) return json(404, { error: 'Not found.' });
       const [name, type] = files[url.pathname];
       const content = await readFile(new URL(`./public/${name}`, import.meta.url));
