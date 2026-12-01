@@ -2,6 +2,10 @@
 
 Local MVP for an iPhone user, linked to a separate WhatsApp account.
 
+## Delivery destination
+
+All sticker actions now send from the linked WhatsApp account directly to **+94 76 393 7006**, as requested by the user. The destination is fixed in `recipient.mjs`. Telegram batches, photos, and native sound stickers share this route. The backend still verifies that the linked sender has not changed while preparing media and does not accept arbitrary recipient numbers from browser requests. Earlier self-chat test notes below describe the original development setup.
+
 ## Current prototype
 
 QR pairing, restored local sessions, Telegram pack previews, sticker selection, static/video/TGS conversion, and queued sending to the linked account’s own WhatsApp chat. Video upload, trimming, and native sound-sticker sending are implemented. Audible playback on the user's iPhone was confirmed on December 1, 2026. Forwarding stickers to the Telegram bot is not implemented yet.
@@ -39,7 +43,7 @@ The server converts static images with Sharp, Telegram WebM stickers with FFmpeg
 
 Every converted sticker includes pack name `ῳɛŋųҳ` and publisher `ֆȶɨƈӄɛʀ ֆȶʊɖɨօ` in its WebP EXIF metadata before sending, so WhatsApp can show both parts without repeating the full brand name. This is the sticker information shown in WhatsApp, rather than a caption or a visual label on the artwork. Static and animated outputs use these same fields, preserve the Telegram emoji, and are checked against the size limits after metadata is added. Re-send a sticker to test the new information on your iPhone.
 
-Sending is triggered only by the web app’s Send button. The backend accepts sticker IDs from loaded packs and derives the destination from the currently linked WhatsApp socket; it does not accept a recipient number. Tokens and Telegram file URLs stay on the backend. Temporary conversion files are removed after use; the in-memory pack list is cleared when the server restarts.
+Sending is triggered only by the web app’s Send button. The backend accepts sticker IDs from loaded packs and routes them to the configured recipient in `recipient.mjs`; it does not accept a recipient number from requests. Tokens and Telegram file URLs stay on the backend. Temporary conversion files are removed after use; the in-memory pack list is cleared when the server restarts.
 
 Batch progress shows the current sticker, download/conversion/send stage, and elapsed time. Upload attempts time out after 15 seconds per host; the overall WhatsApp send has a 60-second deadline and closes its socket on timeout. A send failure stops the rest of the batch rather than retrying an uncertain delivery. Reconnect and check your own chat before trying again. Animation conversion has a shared 45-second budget across compression attempts. A bounded 16 MB memory cache reuses successful conversions during the current server session.
 

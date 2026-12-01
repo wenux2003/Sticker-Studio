@@ -103,15 +103,15 @@ function renderJob(job) {
   window.dispatchEvent(new CustomEvent('studio-progress', { detail: job }));
   jobRunning = job.status === 'running';
   $('job-panel').hidden = false;
-  $('job-title').textContent = jobRunning ? (job.source === 'video' ? 'Creating your sound sticker…' : 'Bringing your stickers into WhatsApp…') : job.status === 'completed' ? (job.source === 'video' ? 'Sound sticker sent to your own chat' : 'Stickers sent to your own chat') : job.processed < job.total ? 'Batch stopped' : 'Finished with a problem';
+  $('job-title').textContent = jobRunning ? (job.source === 'video' ? 'Creating your sound sticker…' : 'Bringing your stickers into WhatsApp…') : job.status === 'completed' ? (job.source === 'video' ? 'Sound sticker sent to the recipient chat' : 'Stickers sent to the recipient chat') : job.processed < job.total ? 'Batch stopped' : 'Finished with a problem';
   $('job-progress').max = job.total; $('job-progress').value = job.processed;
   const stages = { download: 'Downloading from Telegram', convert: job.source === 'video' ? 'Preparing animation and sound' : 'Preparing sticker', send: 'Sending to WhatsApp', pause: 'Pausing briefly' };
-  if (job.stage === 'send') stages.send = { prepare: 'Preparing WhatsApp delivery', upload: 'Uploading to WhatsApp', delivery: 'Delivering to your own chat' }[job.sendPhase] || stages.send;
+  if (job.stage === 'send') stages.send = { prepare: 'Preparing WhatsApp delivery', upload: 'Uploading to WhatsApp', delivery: 'Delivering to the recipient chat' }[job.sendPhase] || stages.send;
   const elapsed = Math.max(0, Math.round(((job.finishedAt || Date.now()) - (job.startedAt || Date.now())) / 1000));
   const stepElapsed = Math.max(0, Math.round((Date.now() - (job.stageStartedAt || Date.now())) / 1000));
   $('job-detail').textContent = jobRunning
     ? `${job.sent} of ${job.total} sent · Sticker ${job.currentIndex}/${job.total}: ${stages[job.stage] || 'Working'} (${stepElapsed}s) · Total ${elapsed}s`
-    : `${job.sent} of ${job.total} sent in ${elapsed}s.${job.processed < job.total ? ` ${job.total - job.processed} not attempted.` : ''} ${job.source === 'video' && job.sent ? 'Open your own chat and tap the sticker’s speaker icon to play the sound.' : 'Open the linked account’s own chat to check them.'}`;
+    : `${job.sent} of ${job.total} sent in ${elapsed}s.${job.processed < job.total ? ` ${job.total - job.processed} not attempted.` : ''} ${job.source === 'video' && job.sent ? 'Open the recipient chat and tap the sticker’s speaker icon to play the sound.' : 'Open the recipient chat to check them.'}`;
   if (!jobRunning && job.qualityNote) $('job-detail').textContent += ` ${job.qualityNote}`;
   if (job.sizeStats) {
     const size = job.sizeStats;

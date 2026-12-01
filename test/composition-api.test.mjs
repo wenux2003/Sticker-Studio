@@ -6,7 +6,7 @@ import { SendQueue } from '../jobs.mjs';
 
 test('multipart photo form reaches the shared queue and sends a branded static sticker', async (t) => {
   let sent;
-  const gateway = { state: { status: 'connected', number: '12345' }, sendStickerToSelf: async (buffer, account) => { assert.equal(account, '12345'); sent = buffer; } };
+  const gateway = { state: { status: 'connected', number: '12345' }, sendStickerToRecipient: async (buffer, account) => { assert.equal(account, '12345'); sent = buffer; } };
   const queue = new SendQueue({}, gateway);
   const server = createServer(gateway, {}, queue);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

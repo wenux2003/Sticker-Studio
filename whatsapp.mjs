@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { AppError } from './telegram.mjs';
 import { withDeadline } from './deadlines.mjs';
 import { Agent } from 'node:https';
+import { RECIPIENT_JID } from './recipient.mjs';
 
 // Use IPv4 for media hosts: dual-stack connections can stall on this machine.
 const mediaAgent = new Agent({ keepAlive: true, family: 4 });
@@ -17,10 +18,10 @@ export async function resolveWebVersion(lookup) {
 
 export function sendErrorMessage(error) {
   const code = error?.data?.code || error?.cause?.code || error?.code;
-  if (['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'EAI_AGAIN', 'ENOTFOUND'].includes(code) || /timeout|timed out/i.test(error?.message || '')) return 'WhatsApp upload or delivery timed out. Check your own chat before trying again.';
+  if (['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'EAI_AGAIN', 'ENOTFOUND'].includes(code) || /timeout|timed out/i.test(error?.message || '')) return 'WhatsApp upload or delivery timed out. Check the recipient chat before trying again.';
   if (/upload/i.test(error?.message || '')) return 'WhatsApp could not upload the sticker. Check your connection and try one sticker at a time.';
-  if (/connection|closed/i.test(error?.message || '')) return 'WhatsApp disconnected while sending. Reconnect and check your own chat before retrying.';
-  return 'WhatsApp could not send this sticker. Check your own chat before retrying.';
+  if (/connection|closed/i.test(error?.message || '')) return 'WhatsApp disconnected while sending. Reconnect and check the recipient chat before retrying.';
+  return 'WhatsApp could not send this sticker. Check the recipient chat before retrying.';
 }
 
 export function connectionErrorMessage(error, loggedOut = false) {
@@ -107,8 +108,8 @@ export class WhatsAppConnection {
     this.state = { status: 'disconnected', qr: null, number: null, error: null };
   }
 
-  async sendStickerToSelf(buffer, expectedAccount, animated = false, onProgress = () => {}) {
-    return this.deliverToSelf(expectedAccount, async (socket, jid) => {
+  async sendStickerToRecipient(buffer, expectedAccount, animated = false, onProgress = () => {}) {
+    return this.deliverToRecipient(expectedAccount, async (socket, jid) => {
       onProgress('prepare');
       await socket.sendMessage(jid, { sticker: buffer, isAnimated: animated, width: 512, height: 512 }, {
         mediaUploadTimeoutMs: 15000,
@@ -122,22 +123,22 @@ export class WhatsAppConnection {
     });
   }
 
-  async sendSoundStickerToSelf(input, expectedAccount, onProgress = () => {}) {
+  async sendSoundStickerToRecipient(input, expectedAccount, onProgress = () => {}) {
     const { sendNativeSoundSticker } = await import('./sound-protocol.mjs');
-    return this.deliverToSelf(expectedAccount, (socket, jid) => sendNativeSoundSticker(socket, jid, input, onProgress));
+    return this.deliverToRecipient(expectedAccount, (socket, jid) => sendNativeSoundSticker(socket, jid, input, onProgress));
   }
 
-  async deliverToSelf(expectedAccount, operation) {
+  async deliverToRecipient(expectedAccount, operation) {
     const { jidNormalizedUser } = await import('baileys');
     const socket = this.socket;
     if (!socket || this.state.status !== 'connected' || this.state.number !== expectedAccount) throw new AppError('WhatsApp connection changed. Reconnect and try again.', 409);
-    const jid = jidNormalizedUser(socket.user?.id || '');
-    if (!jid.endsWith('@s.whatsapp.net') || jid.split('@')[0] !== expectedAccount) throw new AppError('Could not verify the linked account’s own chat.', 409);
-    const timeout = new AppError('WhatsApp did not finish sending within 60 seconds. The connection was stopped. Check your own chat, then reconnect before retrying.', 504);
+    const senderJid = jidNormalizedUser(socket.user?.id || '');
+    if (!senderJid.endsWith('@s.whatsapp.net') || senderJid.split('@')[0] !== expectedAccount) throw new AppError('Could not verify the linked sender account.', 409);
+    const timeout = new AppError('WhatsApp did not finish sending within 60 seconds. The connection was stopped. Check the recipient chat, then reconnect before retrying.', 504);
     timeout.stopBatch = true;
     this.uploadIssue = null;
     try {
-      return await withDeadline(operation(socket, jid), this.sendTimeoutMs, timeout, () => {
+      return await withDeadline(operation(socket, RECIPIENT_JID), this.sendTimeoutMs, timeout, () => {
         // Close this socket so a timed-out operation cannot later relay a message.
         if (this.socket === socket) {
           ++this.generation;

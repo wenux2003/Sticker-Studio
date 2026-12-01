@@ -28,7 +28,7 @@ export class SendQueue {
     this.assertAvailable();
     const job = { id: randomUUID(), source: 'video', status: 'running', total: 1, sent: 0, processed: 0, errors: [], results: [], startedAt: Date.now(), stage: 'convert', currentIndex: 1, stageStartedAt: Date.now() };
     this.job = job;
-    this.runVideo(job, inputPath, settings, this.gateway.state.number, convert).catch(() => { this.finish(job, 'failed'); job.errors.push({ message: 'Could not finish the sound sticker. Check your own chat before retrying.' }); });
+    this.runVideo(job, inputPath, settings, this.gateway.state.number, convert).catch(() => { this.finish(job, 'failed'); job.errors.push({ message: 'Could not finish the sound sticker. Check the recipient chat before retrying.' }); });
     return job;
   }
   async runVideo(job, inputPath, settings, account, convert) {
@@ -40,12 +40,12 @@ export class SendQueue {
       job.qualityNote = media.qualityNote || '';
       job.sizeStats = media.sizeStats;
       const progress = (phase) => { job.sendPhase = phase; job.sendPhaseStartedAt = Date.now(); };
-      await this.step(job, 'send', timings, () => media.audio ? this.gateway.sendSoundStickerToSelf(media, account, progress) : this.gateway.sendStickerToSelf(media.sticker, account, Boolean(media.animated), progress));
+      await this.step(job, 'send', timings, () => media.audio ? this.gateway.sendSoundStickerToRecipient(media, account, progress) : this.gateway.sendStickerToRecipient(media.sticker, account, Boolean(media.animated), progress));
       job.sent = 1;
       job.results.push({ status: 'sent', timings });
       this.finish(job, 'completed');
     } catch (error) {
-      job.errors.push({ stage: job.stage, message: error instanceof AppError ? error.message : job.stage === 'convert' ? 'Could not prepare this media. Check the selected video, photo, or audio file.' : 'Sticker delivery failed. Check your own chat before retrying.' });
+      job.errors.push({ stage: job.stage, message: error instanceof AppError ? error.message : job.stage === 'convert' ? 'Could not prepare this media. Check the selected video, photo, or audio file.' : 'Sticker delivery failed. Check the recipient chat before retrying.' });
       job.results.push({ status: 'failed', timings });
       this.finish(job, 'failed');
     } finally {
@@ -70,12 +70,12 @@ export class SendQueue {
       try {
         const source = await this.step(job, 'download', timings, () => this.telegram.download(sticker.fileId));
         const converted = await this.step(job, 'convert', timings, () => this.convert(source, sticker.kind, sticker.emoji));
-        await this.step(job, 'send', timings, () => this.gateway.sendStickerToSelf(converted, account, sticker.kind !== 'static', (phase) => { job.sendPhase = phase; job.sendPhaseStartedAt = Date.now(); }));
+        await this.step(job, 'send', timings, () => this.gateway.sendStickerToRecipient(converted, account, sticker.kind !== 'static', (phase) => { job.sendPhase = phase; job.sendPhaseStartedAt = Date.now(); }));
         job.sent++;
         job.results.push({ stickerId: sticker.id, status: 'sent', timings });
       } catch (error) {
         // Do not retry sends: a delivery timeout can happen after WhatsApp accepts a sticker.
-        const fallback = { download: 'Could not download the sticker from Telegram.', convert: 'Could not convert this animation. Try another sticker.', send: 'Could not send this sticker. Check your own chat before retrying.' }[job.stage];
+        const fallback = { download: 'Could not download the sticker from Telegram.', convert: 'Could not convert this animation. Try another sticker.', send: 'Could not send this sticker. Check the recipient chat before retrying.' }[job.stage];
         job.errors.push({ stickerId: sticker.id, stage: job.stage, ...(job.stage === 'send' ? { phase: job.sendPhase } : {}), message: `Sticker ${index + 1}: ${error instanceof AppError ? error.message : fallback}` });
         job.results.push({ stickerId: sticker.id, status: 'failed', stage: job.stage, timings });
         if (error.stopBatch || job.stage === 'send') {
